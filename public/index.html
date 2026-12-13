@@ -81,7 +81,7 @@
 </head>
 <body>
 <header>
-  <h1>Limited Grade Flash Cards <small style="color:var(--muted);font-weight:400">v9</small></h1>
+  <h1>Limited Grade Flash Cards <small style="color:var(--muted);font-weight:400">v10</small></h1>
   <button class="btn" id="toggleFilters" aria-expanded="true">Filters</button>
 </header>
 
@@ -109,6 +109,10 @@
   <div class="row">
     <label class="title">Rarity</label>
     <div class="row" id="rarities"></div>
+  </div>
+  <div class="row">
+    <label class="title">Grade</label>
+    <div class="row" id="grades"></div>
   </div>
   <div class="row">
     <label class="title">Order</label>
@@ -145,17 +149,17 @@
     <button class="btn no" id="missed">Missed it</button>
     <button class="btn ok" id="gotIt">Got it</button>
   </div>
-  <div id="groupNav" hidden>
-    <button class="btn" id="prevGroup">◀ Prev group</button>
-    <span id="groupLabel"></span>
-    <button class="btn" id="nextGroup">Next group ▶</button>
-  </div>
   <div class="controls" id="nav" hidden>
     <button class="btn" id="prev">◀ Prev</button>
     <span id="counter"></span>
     <button class="btn" id="next">Next ▶</button>
     <button class="btn" id="reshuffle">Restart</button>
     <button class="btn" id="reviewMissed" hidden>Review missed</button>
+  </div>
+  <div id="groupNav" hidden>
+    <button class="btn" id="prevGroup">◀ Prev group</button>
+    <span id="groupLabel"></span>
+    <button class="btn" id="nextGroup">Next group ▶</button>
   </div>
   <div id="score"></div>
   <div class="credit">Data: <a href="https://www.17lands.com/public_datasets">17lands.com public datasets</a> ·
@@ -168,6 +172,8 @@ const COLORS = [
   ["W","W"],["U","U"],["B","B"],["R","R"],["G","G"],["C","Colorless"],
 ];
 const RARITIES = [["common","Common"],["uncommon","Uncommon"],["rare","Rare"],["mythic","Mythic"]];
+// Whole letter grades (B+, B and B- all count as B). "?" = not enough data to grade.
+const GRADES = [["A","A"],["B","B"],["C","C"],["D","D"],["F","F"],["?","No grade"]];
 const GRADE_COLORS = { A:"#3fae6a", B:"#8cc152", C:"#e6c440", D:"#e8833a", F:"#d4544d" };
 
 // Grade scale: z-score of GIH WR against the set's (sample-qualified) cards.
@@ -215,6 +221,8 @@ const savedColors = store.get("colors", COLORS.map((c) => c[0]));
 const savedRarities = store.get("rarities", RARITIES.map((r) => r[0]));
 COLORS.forEach(([v, l]) => chip($("colors"), v, l, savedColors.includes(v), onFilterChange));
 RARITIES.forEach(([v, l]) => chip($("rarities"), v, l, savedRarities.includes(v), onFilterChange));
+const savedGrades = store.get("grades", GRADES.map((g) => g[0]));
+GRADES.forEach(([v, l]) => chip($("grades"), v, l, savedGrades.includes(v), onFilterChange));
 $("format").value = store.get("format", "PremierDraft");
 $("colorMode").value = store.get("colorMode", "within");
 $("order").value = store.get("order", "shuffle");
@@ -424,13 +432,16 @@ function matchesColor(card, selected, mode) {
 function onFilterChange() {
   const colors = checkedValues($("colors"));
   const rarities = checkedValues($("rarities"));
+  const grades = checkedValues($("grades"));
+  store.set("grades", grades);
   const mode = $("colorMode").value;
   const order = $("order").value;
   store.set("colors", colors); store.set("rarities", rarities);
   store.set("colorMode", mode); store.set("order", order);
   if (!allCards.length) return;
 
-  deck = allCards.filter((c) => rarities.includes(c.rarity) && matchesColor(c, colors, mode));
+  deck = allCards.filter((c) => rarities.includes(c.rarity) && matchesColor(c, colors, mode) &&
+    grades.includes(c.grade ? c.grade[0] : "?"));
 
   const ORDER = SCALE.map((x) => x[1]);
   const score = (c) => c.grade ? -ORDER.indexOf(c.grade) * 10 + (c.z ?? 0) / 10 : -Infinity;
@@ -457,7 +468,7 @@ const groupSize = () => Math.max(2, Number($("groupSize").value) || 20);
 const groupCount = () => Math.max(1, Math.ceil(deck.length / groupSize()));
 function deckKey() {
   return [$("set").value.trim().toUpperCase(), $("format").value, checkedValues($("colors")).join(""),
-    checkedValues($("rarities")).join(""), $("colorMode").value, $("order").value, groupSize()].join("|");
+    checkedValues($("rarities")).join(""), checkedValues($("grades")).join(""), $("colorMode").value, $("order").value, groupSize()].join("|");
 }
 function currentGroupCards() {
   if (!groupMode()) return deck;

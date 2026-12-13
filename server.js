@@ -14,7 +14,7 @@ const fs = require("fs");
 const path = require("path");
 const { parseCardsCsv, computeStats, toRatings, fetchSetNames } = require("./stats");
 
-const VERSION = "v9";
+const VERSION = "v10";
 const PORT = Number(process.env.PORT) || 3000;
 const SITE = process.env.SITE || "https://www.17lands.com";
 const DATA = process.env.DATA || "https://data.17landscapes.com";
