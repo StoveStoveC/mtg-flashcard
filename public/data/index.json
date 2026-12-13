@@ -1,0 +1,86 @@
+[
+ {
+  "set": "TRK",
+  "formats": [
+   "TradDraft",
+   "PickTwoDraft",
+   "TradSealed",
+   "SealedCombined",
+   "PremierDraftCombined"
+  ],
+  "last_updated": "2026-12-08"
+ },
+ {
+  "set": "FRA",
+  "formats": [
+   "PremierDraft",
+   "TradDraft",
+   "PickTwoDraft",
+   "Sealed",
+   "TradSealed"
+  ],
+  "last_updated": "2026-10-17"
+ },
+ {
+  "set": "HOB",
+  "formats": [
+   "PremierDraft",
+   "TradDraft",
+   "PickTwoDraft",
+   "Sealed",
+   "TradSealed"
+  ],
+  "last_updated": "2026-08-30"
+ },
+ {
+  "set": "MSH",
+  "formats": [
+   "PremierDraft",
+   "TradDraft",
+   "PickTwoDraft",
+   "Sealed",
+   "TradSealed"
+  ],
+  "last_updated": "2026-07-26"
+ },
+ {
+  "set": "SOS",
+  "formats": [
+   "PremierDraft",
+   "TradDraft",
+   "Sealed",
+   "TradSealed"
+  ],
+  "last_updated": "2026-06-02"
+ },
+ {
+  "set": "TMT",
+  "formats": [
+   "PremierDraft",
+   "TradDraft",
+   "Sealed",
+   "TradSealed"
+  ],
+  "last_updated": "2026-04-08"
+ },
+ {
+  "set": "ECL",
+  "formats": [
+   "PremierDraft",
+   "TradDraft",
+   "Sealed",
+   "TradSealed"
+  ],
+  "last_updated": "2026-02-08"
+ },
+ {
+  "set": "TLA",
+  "formats": [
+   "PremierDraft",
+   "TradDraft",
+   "Sealed",
+   "TradSealed"
+  ],
+  "last_updated": "2026-01-10"
+ }
+]

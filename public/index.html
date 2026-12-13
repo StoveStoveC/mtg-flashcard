@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Limited Grade Flash Cards</title>
+<style>
+  :root {
+    --bg: #14161a; --panel: #1d2026; --line: #2d313a; --text: #e8e9ec; --muted: #9aa0ab;
+    --accent: #5b8def; --good: #3fae6a; --bad: #d4544d;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.4 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+  body { min-height: 100dvh; display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; gap: 12px; padding: 10px 14px;
+    border-bottom: 1px solid var(--line); background: var(--panel); }
+  header h1 { font-size: 16px; margin: 0; font-weight: 600; flex: 1; }
+  button, input, select { font: inherit; color: inherit; }
+  .btn { background: #2a2e37; border: 1px solid var(--line); border-radius: 8px;
+    padding: 7px 12px; cursor: pointer; }
+  .btn:hover { border-color: #444a56; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  #filters { background: var(--panel); border-bottom: 1px solid var(--line);
+    padding: 12px 14px; display: grid; gap: 12px; }
+  #filters[hidden] { display: none; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .row > label.title { width: 72px; color: var(--muted); font-size: 13px; }
+  .field { background: #2a2e37; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+  .chip { position: relative; }
+  .chip input { position: absolute; opacity: 0; pointer-events: none; }
+  .chip span { display: inline-block; min-width: 38px; text-align: center; padding: 6px 10px;
+    border-radius: 999px; border: 1px solid var(--line); background: #2a2e37; cursor: pointer;
+    user-select: none; font-size: 13px; }
+  .chip input:checked + span { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .chip input:focus-visible + span { outline: 2px solid #fff; }
+  .hint { color: var(--muted); font-size: 12px; }
+
+  main { flex: 1; display: flex; flex-direction: column; align-items: center;
+    padding: 16px 12px 24px; gap: 14px; }
+  #status { color: var(--muted); min-height: 20px; text-align: center; }
+  #status.error { color: var(--bad); }
+
+  .stage { perspective: 1400px; width: min(88vw, 360px); aspect-ratio: 488 / 680; }
+  .card { position: relative; width: 100%; height: 100%; transform-style: preserve-3d;
+    transition: transform .45s cubic-bezier(.2,.7,.2,1); cursor: pointer; }
+  .card.flipped { transform: rotateY(180deg); }
+  .face { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden;
+    border-radius: 4.75% / 3.5%; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,.45); }
+  .front { background: #000; display: flex; align-items: center; justify-content: center; }
+  .front img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .front .noimg { padding: 20px; text-align: center; font-size: 20px; }
+  .back { transform: rotateY(180deg); background: var(--panel); border: 1px solid var(--line);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 22px; text-align: center; gap: 6px; }
+  .back .name { font-size: 17px; font-weight: 600; }
+  .back .meta { color: var(--muted); font-size: 13px; }
+  .grade { font-size: 96px; font-weight: 800; line-height: 1; margin: 10px 0 4px; letter-spacing: -2px; }
+  .stats { width: 100%; margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px;
+    display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; text-align: left; font-size: 13px; }
+  .stats div span { display: block; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+  .stats div b { font-size: 16px; font-weight: 600; }
+
+  .controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: center; }
+  .judge { display: flex; gap: 8px; }
+  .judge .btn { min-width: 110px; }
+  .judge .ok { background: #1f3a2a; border-color: var(--good); }
+  .judge .no { background: #3a1f1f; border-color: var(--bad); }
+  .judge[aria-hidden="true"] { visibility: hidden; }
+  #groupNav { display: flex; gap: 8px; align-items: center; justify-content: center; flex-wrap: wrap; }
+  #groupNav[hidden] { display: none; }
+  #groupLabel { font-weight: 600; min-width: 120px; text-align: center; }
+  #counter { color: var(--muted); font-variant-numeric: tabular-nums; min-width: 90px; text-align: center; }
+  #score { color: var(--muted); font-size: 13px; }
+  .keys { color: var(--muted); font-size: 12px; text-align: center; }
+  .credit { color: var(--muted); font-size: 12px; text-align: center; order: 99; }
+  .credit a { color: inherit; }
+  @media (hover: none) { .keys { display: none; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Limited Grade Flash Cards <small style="color:var(--muted);font-weight:400">v8</small></h1>
+  <button class="btn" id="toggleFilters" aria-expanded="true">Filters</button>
+</header>
+
+<section id="filters">
+  <div class="row">
+    <label class="title" for="set">Set</label>
+    <input class="field" id="set" list="setList" size="6" placeholder="e.g. FDN" autocomplete="off" spellcheck="false">
+    <datalist id="setList"></datalist>
+    <select class="field" id="format">
+      <option value="PremierDraft">PremierDraft</option>
+    </select>
+    <button class="btn primary" id="load">Load</button>
+  </div>
+  <div class="row">
+    <label class="title">Colors</label>
+    <div class="row" id="colors"></div>
+  </div>
+  <div class="row">
+    <label class="title"></label>
+    <select class="field" id="colorMode">
+      <option value="within">Card fits within selected colors</option>
+      <option value="any">Card has any selected color</option>
+      <option value="exact">Card's colors exactly match selection</option>
+    </select>
+  </div>
+  <div class="row">
+    <label class="title">Rarity</label>
+    <div class="row" id="rarities"></div>
+  </div>
+  <div class="row">
+    <label class="title">Order</label>
+    <select class="field" id="order">
+      <option value="shuffle">Shuffled</option>
+      <option value="best">Best grade first</option>
+      <option value="worst">Worst grade first</option>
+      <option value="name">Alphabetical</option>
+    </select>
+    <label class="title" for="minGames" style="width:auto;margin-left:8px">Min. games in hand</label>
+    <input class="field" id="minGames" type="number" min="0" step="50" style="width:90px">
+  </div>
+  <div class="row">
+    <label class="title">Groups</label>
+    <label class="chip"><input type="checkbox" id="groupMode"><span>Study in groups</span></label>
+    <label for="groupSize" class="hint" style="font-size:13px">Cards per group</label>
+    <input class="field" id="groupSize" type="number" min="2" max="500" step="1" style="width:80px">
+  </div>
+  <div class="hint">Grades are relative to the set: each card's Games-in-Hand win rate (GIH WR) is compared
+    with the set average, using the same cutoffs as 17lands. Cards below the minimum sample show “?”.
+    Stats are computed from 17lands' public game data, which is updated less often than their website.
+    Colors are color identity (a card with a green ability cost counts as green).</div>
+</section>
+
+<main>
+  <div id="status">Pick a set and press Load.</div>
+  <div class="stage" id="stage" hidden>
+    <div class="card" id="card" role="button" tabindex="0" aria-label="Flip card">
+      <div class="face front" id="front"></div>
+      <div class="face back" id="back"></div>
+    </div>
+  </div>
+  <div class="judge" id="judge" aria-hidden="true">
+    <button class="btn no" id="missed">Missed it</button>
+    <button class="btn ok" id="gotIt">Got it</button>
+  </div>
+  <div id="groupNav" hidden>
+    <button class="btn" id="prevGroup">◀ Prev group</button>
+    <span id="groupLabel"></span>
+    <button class="btn" id="nextGroup">Next group ▶</button>
+  </div>
+  <div class="controls" id="nav" hidden>
+    <button class="btn" id="prev">◀ Prev</button>
+    <span id="counter"></span>
+    <button class="btn" id="next">Next ▶</button>
+    <button class="btn" id="reshuffle">Restart</button>
+    <button class="btn" id="reviewMissed" hidden>Review missed</button>
+  </div>
+  <div id="score"></div>
+  <div class="credit">Data: <a href="https://www.17lands.com/public_datasets">17lands.com public datasets</a> ·
+    Images: <a href="https://scryfall.com">Scryfall</a> · Not affiliated with 17lands, Scryfall or Wizards of the Coast.</div>
+  <div class="keys">Space / click: flip · ← → : navigate · 1: missed · 2: got it · [ ]: prev / next group</div>
+</main>
+
+<script>
+const COLORS = [
+  ["W","W"],["U","U"],["B","B"],["R","R"],["G","G"],["C","Colorless"],
+];
+const RARITIES = [["common","Common"],["uncommon","Uncommon"],["rare","Rare"],["mythic","Mythic"]];
+const GRADE_COLORS = { A:"#3fae6a", B:"#8cc152", C:"#e6c440", D:"#e8833a", F:"#d4544d" };
+
+// Grade scale: z-score of GIH WR against the set's (sample-qualified) cards.
+// Each step is 1/3 standard deviation; C is centered on the set average.
+const SCALE = [
+  [ 13/6, "A+"], [ 11/6, "A"], [ 9/6, "A-"],
+  [  7/6, "B+"], [  5/6, "B"], [ 3/6, "B-"],
+  [  1/6, "C+"], [ -1/6, "C"], [-3/6, "C-"],
+  [ -5/6, "D+"], [ -7/6, "D"], [-9/6, "D-"],
+  [-Infinity, "F"],
+];
+
+const $ = (id) => document.getElementById(id);
+const store = {
+  get(k, d) { try { const v = localStorage.getItem("fc_" + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem("fc_" + k, JSON.stringify(v)); } catch {} },
+};
+
+let allCards = [];   // cards for loaded set, with computed grade
+let deck = [];       // filtered + ordered (all cards matching filters)
+let view = [];       // what you are cycling through: the whole deck, or one group (minus non-missed when reviewing)
+let group = 0;       // current group index (group mode)
+let pass = 1;        // how many times you have gone through the current view
+let idx = 0;
+let results = {};    // name -> true/false for this session
+let reviewOnly = null; // Set of names when reviewing missed
+let metric = "GIH WR";
+let dataNote = ""; // which win rate grades are based on
+
+function chip(container, value, label, checked, onchange) {
+  const l = document.createElement("label");
+  l.className = "chip";
+  l.innerHTML = `<input type="checkbox" value="${value}"><span>${label}</span>`;
+  const i = l.querySelector("input");
+  i.checked = checked;
+  i.addEventListener("change", onchange);
+  container.appendChild(l);
+}
+function checkedValues(container) {
+  return [...container.querySelectorAll("input:checked")].map((i) => i.value);
+}
+
+// ---------- setup ----------
+const savedColors = store.get("colors", COLORS.map((c) => c[0]));
+const savedRarities = store.get("rarities", RARITIES.map((r) => r[0]));
+COLORS.forEach(([v, l]) => chip($("colors"), v, l, savedColors.includes(v), onFilterChange));
+RARITIES.forEach(([v, l]) => chip($("rarities"), v, l, savedRarities.includes(v), onFilterChange));
+$("set").value = store.get("set", "");
+$("format").value = store.get("format", "PremierDraft");
+$("colorMode").value = store.get("colorMode", "within");
+$("order").value = store.get("order", "shuffle");
+$("minGames").value = store.get("minGames", 200);
+$("groupMode").checked = store.get("groupMode", false);
+$("groupSize").value = store.get("groupSize", 20);
+$("groupMode").addEventListener("change", () => { store.set("groupMode", $("groupMode").checked); reviewOnly = null; onFilterChange(); });
+$("groupSize").addEventListener("change", () => {
+  const n = Math.min(500, Math.max(2, Math.round(Number($("groupSize").value) || 20)));
+  $("groupSize").value = n; store.set("groupSize", n);
+  reviewOnly = null; onFilterChange();
+});
+["colorMode", "order", "minGames"].forEach((id) => $(id).addEventListener("change", () => {
+  if (id === "minGames") regrade();
+  onFilterChange();
+}));
+
+// Sets and formats that 17lands publishes public data for.
+let setInfo = [];
+const FORMAT_NAMES = { PremierDraft: "Premier Draft", TradDraft: "Traditional Draft", QuickDraft: "Quick Draft",
+  PickTwoDraft: "Pick-Two Draft", PickTwoTradDraft: "Pick-Two Traditional Draft", Sealed: "Sealed", TradSealed: "Traditional Sealed",
+  PremierDraftCombined: "Premier Draft (combined)", SealedCombined: "Sealed (combined)" };
+function fillFormats() {
+  const info = setInfo.find((x) => x.set === $("set").value.trim().toUpperCase());
+  const formats = info ? info.formats : ["PremierDraft"];
+  const want = store.get("format", "PremierDraft");
+  $("format").innerHTML = formats.map((f) => `<option value="${esc(f)}">${esc(FORMAT_NAMES[f] || f)}</option>`).join("");
+  $("format").value = formats.includes(want) ? want : (formats.includes("PremierDraft") ? "PremierDraft" : formats[0]);
+}
+// Two data sources:
+//   data/index.json + data/<SET>_<FORMAT>.json  prebuilt files (hosted site, and local copies of them)
+//   api/sets + api/ratings                      the local helper (node server.js), which can build any set
+let staticSets = [];
+const getJson = async (url) => {
+  const r = await fetch(url);
+  const type = r.headers.get("content-type") || "";
+  const body = type.includes("json") ? await r.json() : null;
+  if (!r.ok || body == null) throw new Error((body && body.error) || `HTTP ${r.status}`);
+  return body;
+};
+(async () => {
+  const [st, api] = await Promise.all([
+    getJson("data/index.json").catch(() => []),
+    getJson("api/sets").catch(() => []),
+  ]);
+  staticSets = Array.isArray(st) ? st : [];
+  const merged = new Map(staticSets.map((x) => [x.set, { ...x, formats: [...x.formats] }]));
+  for (const x of Array.isArray(api) ? api : []) {
+    if (!merged.has(x.set)) merged.set(x.set, { ...x, formats: [...x.formats] });
+    else for (const f of x.formats) if (!merged.get(x.set).formats.includes(f)) merged.get(x.set).formats.push(f);
+  }
+  setInfo = [...merged.values()];
+  $("setList").innerHTML = setInfo.map((x) => `<option value="${esc(x.set)}">`).join("");
+  if (!$("set").value && setInfo.length) $("set").value = setInfo[0].set;
+  fillFormats();
+})();
+async function fetchRatings(set, format) {
+  const prebuilt = staticSets.some((x) => x.set === set && x.formats.includes(format));
+  if (prebuilt) return getJson(`data/${encodeURIComponent(set)}_${encodeURIComponent(format)}.json`);
+  try {
+    return await getJson(`api/ratings?set=${encodeURIComponent(set)}&format=${encodeURIComponent(format)}`);
+  } catch (e) {
+    if (/HTTP 404/.test(e.message)) throw new Error(`${set} ${format} isn't included on this site. Included sets: ${staticSets.map((x) => x.set).join(", ") || "none"}.`);
+    throw e;
+  }
+}
+$("set").addEventListener("input", fillFormats);
+
+$("toggleFilters").onclick = () => {
+  const f = $("filters");
+  f.hidden = !f.hidden;
+  $("toggleFilters").setAttribute("aria-expanded", String(!f.hidden));
+};
+$("load").onclick = loadSet;
+$("set").addEventListener("keydown", (e) => { if (e.key === "Enter") loadSet(); });
+
+// ---------- data ----------
+function status(msg, isError = false) {
+  $("status").textContent = msg;
+  $("status").className = isError ? "error" : "";
+}
+
+async function loadSet() {
+  const set = $("set").value.trim().toUpperCase();
+  const format = $("format").value;
+  if (!set) return status("Enter a set code.", true);
+  store.set("set", set); store.set("format", format);
+  const prebuilt = staticSets.some((x) => x.set === set && x.formats.includes(format));
+  status(prebuilt ? `Loading ${set} ${format}…` : `Loading ${set} ${format}… The first load of a set downloads 17lands' game file and can take a minute or two.`);
+  $("stage").hidden = true; $("nav").hidden = true;
+  try {
+    const resp = await fetchRatings(set, format);
+    const data = Array.isArray(resp) ? resp : resp.cards;
+    if (!Array.isArray(data) || !data.length) throw new Error(`No 17lands data for ${set} / ${format}.`);
+    dataNote = resp.last_updated ? ` · 17lands public data, updated ${resp.last_updated}, ${Number(resp.games).toLocaleString()} games` : "";
+    allCards = data.map((c) => ({
+      name: c.name || c.card_name || "Unknown card",
+      color: String(c.color || c.colors || "").toUpperCase(),
+      rarity: String(c.rarity || "").toLowerCase(),
+      img: c.url || "",
+      arenaId: c.mtga_id || null,
+      gih: rate(c, ["ever_drawn_win_rate", "gih_wr", "gihwr", "games_in_hand_win_rate", "GIH WR"], /(ever.?drawn|gih).*(win|wr)/i),
+      gihGames: count(c, ["ever_drawn_game_count", "gih_count", "gih_game_count", "# GIH"], /(ever.?drawn|gih).*(count|games)/i),
+      gp: rate(c, ["win_rate", "gp_wr", "game_played_win_rate"]),
+      gpGames: count(c, ["game_count"]),
+      gd: rate(c, ["drawn_win_rate"]),
+      gdGames: count(c, ["drawn_game_count"]),
+      ohGames: count(c, ["opening_hand_game_count"]),
+      oh: rate(c, ["opening_hand_win_rate", "oh_wr"]),
+      iwd: rate(c, ["drawn_improvement_win_rate", "iwd"]),
+      alsa: pick(c, ["avg_seen", "alsa"]),
+      ata: pick(c, ["avg_pick", "ata"]),
+      siteGrade: findGrade(c),
+    }));
+    if (!data.some((c) => (c.game_count || c.ever_drawn_game_count || 0) > 0)) {
+      throw new Error(`17lands returned the ${data.length} cards in ${set} but zero games for every card in ${$("format").selectedOptions[0].text}. ` +
+        `Try another format (Premier Draft has the most data), or a different set. ` +
+        `If 17lands' own site shows data for this exact set and format, send Claude this message.`);
+    }
+    // Grade on GIH WR when 17lands provides it; otherwise fall back to the next-best win rate it does provide.
+    metric = "GIH WR";
+    if (!allCards.some((c) => c.gih != null || c.siteGrade)) {
+      const fallbacks = [["gp", "gpGames", "GP WR"], ["gd", "gdGames", "GD WR"], ["oh", "ohGames", "OH WR"]];
+      const fb = fallbacks.find(([k]) => allCards.some((c) => c[k] != null));
+      if (!fb) {
+        const withGames = data.filter((c) => (c.game_count || 0) > 0);
+        const countOf = (f) => data.filter((c) => c[f] != null).length;
+        const sample = withGames[0] || data[0] || {};
+        throw new Error(
+          `17lands sent ${data.length} cards; ${withGames.length} have games, but no card has any win rate ` +
+          `(win_rate on ${countOf("win_rate")}, ever_drawn_win_rate on ${countOf("ever_drawn_win_rate")}, ` +
+          `drawn_win_rate on ${countOf("drawn_win_rate")}). ` +
+          `Card with games: ${JSON.stringify(sample).slice(0, 500)}. Copy this whole message and send it to Claude.`);
+      }
+      const [k, gk, label] = fb;
+      metric = label;
+      allCards.forEach((c) => { c.gih = c[k]; c.gihGames = c[gk]; });
+    }
+    regrade();
+    results = {}; reviewOnly = null;
+    onFilterChange();
+    if (window.innerWidth < 700) { $("filters").hidden = true; $("toggleFilters").setAttribute("aria-expanded", "false"); }
+  } catch (e) {
+    status(`Could not load data: ${e.message}`, true);
+  }
+}
+function num(v) {
+  if (typeof v === "string") v = parseFloat(v.replace(/[%,\s]/g, ""));
+  return typeof v === "number" && isFinite(v) ? v : null;
+}
+// First numeric value among known field names, else among fields matching a pattern.
+function pick(c, keys, pattern) {
+  for (const k of keys) { const v = num(c[k]); if (v != null) return v; }
+  if (pattern) for (const k of Object.keys(c)) if (pattern.test(k)) { const v = num(c[k]); if (v != null) return v; }
+  return null;
+}
+// Win rates: accept 0.56 or 56 (percent).
+function rate(c, keys, pattern) {
+  const v = pick(c, keys, pattern);
+  return v == null ? null : (Math.abs(v) > 1 ? v / 100 : v);
+}
+// A letter grade supplied by 17lands itself, if the data has one (field name unknown, so search).
+const GRADE_RE = /^(A\+|A-?|B[+-]?|C[+-]?|D[+-]?|F)$/;
+function findGrade(c) {
+  for (const k of Object.keys(c)) {
+    if (!/grade|tier|letter/i.test(k)) continue;
+    const v = String(c[k] ?? "").trim().toUpperCase();
+    if (GRADE_RE.test(v)) return v;
+  }
+  return null;
+}
+function count(c, keys, pattern) { return pick(c, keys, pattern) ?? 0; }
+
+function regrade() {
+  const min = Math.max(0, Number($("minGames").value) || 0);
+  store.set("minGames", min);
+  const pool = allCards.filter((c) => c.gih != null && c.gihGames >= min);
+  const mean = pool.reduce((s, c) => s + c.gih, 0) / (pool.length || 1);
+  const sd = Math.sqrt(pool.reduce((s, c) => s + (c.gih - mean) ** 2, 0) / (pool.length || 1)) || 1;
+  allCards.forEach((c) => {
+    c.z = (c.gih == null || !pool.length) ? null : (c.gih - mean) / sd;
+    if (c.siteGrade) { c.grade = c.siteGrade; c.gradeSource = "17lands"; return; }
+    c.gradeSource = "computed";
+    if (c.gih == null || c.gihGames < min) { c.grade = null; return; }
+    c.grade = SCALE.find(([t]) => c.z >= t)[1];
+  });
+}
+
+// ---------- filtering ----------
+function matchesColor(card, selected, mode) {
+  const cols = [...card.color].filter((x) => "WUBRG".includes(x));
+  if (cols.length === 0) return selected.includes("C");
+  const sel = selected.filter((x) => x !== "C");
+  if (mode === "any") return cols.some((x) => sel.includes(x));
+  if (mode === "exact") return cols.length === sel.length && cols.every((x) => sel.includes(x));
+  return cols.every((x) => sel.includes(x)); // within
+}
+
+function onFilterChange() {
+  const colors = checkedValues($("colors"));
+  const rarities = checkedValues($("rarities"));
+  const mode = $("colorMode").value;
+  const order = $("order").value;
+  store.set("colors", colors); store.set("rarities", rarities);
+  store.set("colorMode", mode); store.set("order", order);
+  if (!allCards.length) return;
+
+  deck = allCards.filter((c) => rarities.includes(c.rarity) && matchesColor(c, colors, mode));
+
+  const ORDER = SCALE.map((x) => x[1]);
+  const score = (c) => c.grade ? -ORDER.indexOf(c.grade) * 10 + (c.z ?? 0) / 10 : -Infinity;
+  // In group mode the shuffle is seeded by set/format/filters, so "Group 3" holds the same cards every visit.
+  if (order === "shuffle") groupMode() ? seededShuffle(deck, deckKey()) : shuffle(deck);
+  else if (order === "best") deck.sort((a, b) => score(b) - score(a));
+  else if (order === "worst") deck.sort((a, b) => (!a.grade) - (!b.grade) || score(a) - score(b));
+  else deck.sort((a, b) => a.name.localeCompare(b.name));
+
+  if (!deck.length) {
+    $("stage").hidden = true; $("nav").hidden = true; $("groupNav").hidden = true; $("judge").setAttribute("aria-hidden", "true");
+    return status("No cards match these filters.");
+  }
+  const graded = deck.filter((c) => c.grade).length;
+  status(`${$("set").value.toUpperCase()} · ${deck.length} cards (${graded} graded on ${metric})` + dataNote);
+  $("stage").hidden = false; $("nav").hidden = false;
+  group = groupMode() ? Math.min(store.get("group_" + deckKey(), 0), groupCount() - 1) : 0;
+  buildView();
+}
+
+// ---------- groups ----------
+const groupMode = () => $("groupMode").checked;
+const groupSize = () => Math.max(2, Number($("groupSize").value) || 20);
+const groupCount = () => Math.max(1, Math.ceil(deck.length / groupSize()));
+function deckKey() {
+  return [$("set").value.trim().toUpperCase(), $("format").value, checkedValues($("colors")).join(""),
+    checkedValues($("rarities")).join(""), $("colorMode").value, $("order").value, groupSize()].join("|");
+}
+function currentGroupCards() {
+  if (!groupMode()) return deck;
+  return deck.slice(group * groupSize(), (group + 1) * groupSize());
+}
+// (Re)build the list being cycled and start at its first card.
+function buildView() {
+  const base = currentGroupCards();
+  view = reviewOnly ? base.filter((c) => reviewOnly.has(c.name)) : base.slice();
+  if (!view.length) { reviewOnly = null; view = base.slice(); }
+  idx = 0; pass = 1;
+  $("groupNav").hidden = !groupMode();
+  if (groupMode()) {
+    $("groupLabel").textContent = `Group ${group + 1} of ${groupCount()}`;
+    $("prevGroup").disabled = group === 0;
+    $("nextGroup").disabled = group >= groupCount() - 1;
+  }
+  render();
+}
+function changeGroup(d) {
+  if (!groupMode() || !deck.length) return;
+  const g = Math.min(groupCount() - 1, Math.max(0, group + d));
+  if (g === group) return;
+  group = g; reviewOnly = null;
+  store.set("group_" + deckKey(), group);
+  buildView();
+}
+// Deterministic shuffle (mulberry32 seeded from a string hash).
+function seededShuffle(a, seedText) {
+  let h = 1779033703 ^ seedText.length;
+  for (let i = 0; i < seedText.length; i++) { h = Math.imul(h ^ seedText.charCodeAt(i), 3432918353); h = (h << 13) | (h >>> 19); }
+  let t = h >>> 0;
+  const rnd = () => { t += 0x6D2B79F5; let r = Math.imul(t ^ (t >>> 15), 1 | t); r ^= r + Math.imul(r ^ (r >>> 7), 61 | r); return ((r ^ (r >>> 14)) >>> 0) / 4294967296; };
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+}
+
+function shuffle(a) {
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+}
+
+// ---------- rendering ----------
+const pct = (v) => (v == null ? "—" : (v * 100).toFixed(1) + "%");
+const pp = (v) => (v == null ? "—" : (v >= 0 ? "+" : "") + (v * 100).toFixed(1) + "pp");
+const fix = (v) => (v == null ? "—" : v.toFixed(2));
+const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[ch]));
+
+function render() {
+  const c = view[idx];
+  const card = $("card");
+  card.classList.remove("flipped");
+  $("judge").setAttribute("aria-hidden", "true");
+
+  // Swap front after the un-flip starts so the answer never peeks through.
+  // Images: Scryfall by Arena ID, then by name, then just the name as text.
+  const sources = imageSources(c);
+  const showImg = (i) => {
+    if (i >= sources.length) { $("front").innerHTML = `<div class="noimg">${esc(c.name)}</div>`; return; }
+    $("front").innerHTML = `<img src="${esc(sources[i])}" alt="${esc(c.name)}" draggable="false">`;
+    $("front").querySelector("img").onerror = () => showImg(i + 1);
+  };
+  showImg(0);
+
+  const letter = c.grade || "?";
+  const gColor = c.grade ? GRADE_COLORS[c.grade[0]] : "var(--muted)";
+  setTimeout(() => {
+    $("back").innerHTML = `
+      <div class="name">${esc(c.name)}</div>
+      <div class="meta">${esc(cap(c.rarity))} · ${esc(c.color || "Colorless")}</div>
+      <div class="grade" style="color:${gColor}">${letter}</div>
+      <div class="meta">${!c.grade ? "Not enough data to grade"
+        : c.gradeSource === "17lands" ? `17lands grade · ${metric} ${pct(c.gih)}`
+        : `Computed grade · ${metric} ${pct(c.gih)} (${c.z >= 0 ? "+" : ""}${c.z.toFixed(2)} SD vs. set)`}</div>
+      <div class="stats">
+        <div><span>Games (${metric.replace(" WR", "")})</span><b>${c.gihGames.toLocaleString()}</b></div>
+        <div><span>Improvement when drawn (IWD)</span><b>${pp(c.iwd)}</b></div>
+        <div><span>Opening hand WR</span><b>${pct(c.oh)}</b></div>
+        <div><span>Game played WR</span><b>${pct(c.gp)}</b></div>
+        ${c.alsa != null ? `<div><span>Avg. last seen at</span><b>${fix(c.alsa)}</b></div>` : ""}
+        ${c.ata != null ? `<div><span>Avg. taken at</span><b>${fix(c.ata)}</b></div>` : ""}
+      </div>`;
+  }, 120);
+
+  $("counter").textContent = `${idx + 1} / ${view.length}` + (pass > 1 ? ` · pass ${pass}` : "");
+  // Preload next image
+  const n = view[idx + 1];
+  if (n) { const p = new Image(); p.src = imageSources(n)[0]; }
+  updateScore();
+}
+function imageSources(c) {
+  const list = [];
+  if (c.img) list.push(c.img);
+  if (c.arenaId) list.push(`https://api.scryfall.com/cards/arena/${c.arenaId}?format=image&version=normal`);
+  const front = c.name.split(" // ")[0];
+  list.push(`https://api.scryfall.com/cards/named?exact=${encodeURIComponent(front)}&format=image&version=normal`);
+  return list;
+}
+function cap(s) { return s ? s[0].toUpperCase() + s.slice(1) : ""; }
+
+function flip() {
+  if (!deck.length) return;
+  const card = $("card");
+  card.classList.toggle("flipped");
+  $("judge").setAttribute("aria-hidden", card.classList.contains("flipped") ? "false" : "true");
+}
+function go(d) {
+  if (!view.length) return;
+  if (d > 0 && idx === view.length - 1) {
+    // End of the list: loop back to the start of the same list (never jump to another group).
+    pass++;
+    if ($("order").value === "shuffle" && view.length > 2) {
+      const last = view[idx];
+      shuffle(view);
+      if (view[0] === last) [view[0], view[1]] = [view[1], view[0]]; // don't show the same card twice in a row
+    }
+    idx = 0;
+  } else {
+    idx = (idx + d + view.length) % view.length;
+  }
+  render();
+}
+function judge(ok) {
+  if (!view.length) return;
+  results[view[idx].name] = ok;
+  go(1);
+}
+function updateScore() {
+  // Score covers what you are studying: the current group in group mode, else everything.
+  const names = new Set(currentGroupCards().map((c) => c.name));
+  const vals = Object.entries(results).filter(([k]) => names.has(k)).map(([, v]) => v);
+  const ok = vals.filter(Boolean).length;
+  const missed = vals.length - ok;
+  $("score").textContent = vals.length ? `${groupMode() ? "This group" : "Self-check"}: ${ok} got · ${missed} missed` : "";
+  $("reviewMissed").hidden = missed === 0 && !reviewOnly;
+  $("reviewMissed").textContent = reviewOnly ? "Show all" : `Review missed (${missed})`;
+}
+
+$("card").addEventListener("click", flip);
+$("prev").onclick = () => go(-1);
+$("next").onclick = () => go(1);
+$("gotIt").onclick = () => judge(true);
+$("missed").onclick = () => judge(false);
+$("reshuffle").onclick = () => {
+  reviewOnly = null;
+  if (groupMode()) { currentGroupCards().forEach((c) => delete results[c.name]); buildView(); }
+  else { results = {}; onFilterChange(); }
+};
+$("reviewMissed").onclick = () => {
+  reviewOnly = reviewOnly ? null : new Set(Object.keys(results).filter((k) => !results[k]));
+  buildView();
+};
+$("prevGroup").onclick = () => changeGroup(-1);
+$("nextGroup").onclick = () => changeGroup(1);
+
+document.addEventListener("keydown", (e) => {
+  if (e.target.matches("input, select")) return;
+  if (e.key === " " || e.key === "Enter") { e.preventDefault(); flip(); }
+  else if (e.key === "ArrowRight") go(1);
+  else if (e.key === "ArrowLeft") go(-1);
+  else if (e.key === "[") changeGroup(-1);
+  else if (e.key === "]") changeGroup(1);
+  else if (e.key === "1" && $("card").classList.contains("flipped")) judge(false);
+  else if (e.key === "2" && $("card").classList.contains("flipped")) judge(true);
+});
+
+// Swipe left/right on touch devices
+let tx = null, ty = null;
+$("stage").addEventListener("touchstart", (e) => { tx = e.touches[0].clientX; ty = e.touches[0].clientY; }, { passive: true });
+$("stage").addEventListener("touchend", (e) => {
+  if (tx == null) return;
+  const dx = e.changedTouches[0].clientX - tx, dy = e.changedTouches[0].clientY - ty;
+  tx = null;
+  if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) { e.preventDefault(); go(dx < 0 ? 1 : -1); }
+});
+
+if ($("set").value) loadSet();
+</script>
+</body>
+</html>
