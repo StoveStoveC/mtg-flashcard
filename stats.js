@@ -126,4 +126,25 @@ function toRatings(tally, cardList, set) {
   });
 }
 
-module.exports = { parseCsvLine, parseCardsCsv, computeStats, toRatings };
+// Set names and release dates from Scryfall (https://scryfall.com/docs/api/sets).
+// `known` is an object of earlier results ({CODE: {name, released}}); only missing codes are looked up.
+// Codes Scryfall doesn't know (17lands sometimes uses its own, e.g. cubes) are stored with name null.
+async function fetchSetNames(codes, known = {}) {
+  const out = { ...known };
+  for (const code of codes) {
+    if (out[code] !== undefined) continue;
+    try {
+      const r = await fetch(`https://api.scryfall.com/sets/${encodeURIComponent(code.toLowerCase())}`, {
+        headers: { "User-Agent": "mtg-flashcards/1.0", Accept: "application/json" },
+      });
+      if (r.status === 404) { out[code] = { name: null, released: null }; continue; }
+      if (!r.ok) continue; // temporary problem: try again next time
+      const d = await r.json();
+      out[code] = { name: d.name || null, released: d.released_at || null };
+    } catch {}
+    await new Promise((res) => setTimeout(res, 120)); // stay well under Scryfall's rate limit
+  }
+  return out;
+}
+
+module.exports = { parseCsvLine, parseCardsCsv, computeStats, toRatings, fetchSetNames };

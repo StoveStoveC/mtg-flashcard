@@ -12,9 +12,9 @@
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
-const { parseCardsCsv, computeStats, toRatings } = require("./stats");
+const { parseCardsCsv, computeStats, toRatings, fetchSetNames } = require("./stats");
 
-const VERSION = "v8";
+const VERSION = "v9";
 const PORT = Number(process.env.PORT) || 3000;
 const SITE = process.env.SITE || "https://www.17lands.com";
 const DATA = process.env.DATA || "https://data.17landscapes.com";
@@ -134,6 +134,12 @@ async function handleApi(req, res, url) {
         if (!sets.has(d.expansion)) sets.set(d.expansion, { set: d.expansion, formats: [], last_updated: d.last_updated });
         sets.get(d.expansion).formats.push(d.event_type);
       }
+      // Set names from Scryfall, remembered in cache/setnames.json.
+      let known = {};
+      try { known = JSON.parse(staleCache("setnames.json") || "{}"); } catch {}
+      const names = await fetchSetNames([...sets.keys()], known);
+      fs.writeFileSync(cachePath("setnames.json"), JSON.stringify(names));
+      for (const x of sets.values()) Object.assign(x, names[x.set] || {});
       return send(res, 200, JSON.stringify([...sets.values()]));
     }
     if (url.pathname === "/api/ratings") {

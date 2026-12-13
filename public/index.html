@@ -81,15 +81,14 @@
 </head>
 <body>
 <header>
-  <h1>Limited Grade Flash Cards <small style="color:var(--muted);font-weight:400">v8</small></h1>
+  <h1>Limited Grade Flash Cards <small style="color:var(--muted);font-weight:400">v9</small></h1>
   <button class="btn" id="toggleFilters" aria-expanded="true">Filters</button>
 </header>
 
 <section id="filters">
   <div class="row">
     <label class="title" for="set">Set</label>
-    <input class="field" id="set" list="setList" size="6" placeholder="e.g. FDN" autocomplete="off" spellcheck="false">
-    <datalist id="setList"></datalist>
+    <select class="field" id="set" style="max-width:100%"><option value="">Loading sets…</option></select>
     <select class="field" id="format">
       <option value="PremierDraft">PremierDraft</option>
     </select>
@@ -216,7 +215,6 @@ const savedColors = store.get("colors", COLORS.map((c) => c[0]));
 const savedRarities = store.get("rarities", RARITIES.map((r) => r[0]));
 COLORS.forEach(([v, l]) => chip($("colors"), v, l, savedColors.includes(v), onFilterChange));
 RARITIES.forEach(([v, l]) => chip($("rarities"), v, l, savedRarities.includes(v), onFilterChange));
-$("set").value = store.get("set", "");
 $("format").value = store.get("format", "PremierDraft");
 $("colorMode").value = store.get("colorMode", "within");
 $("order").value = store.get("order", "shuffle");
@@ -268,10 +266,19 @@ const getJson = async (url) => {
     if (!merged.has(x.set)) merged.set(x.set, { ...x, formats: [...x.formats] });
     else for (const f of x.formats) if (!merged.get(x.set).formats.includes(f)) merged.get(x.set).formats.push(f);
   }
-  setInfo = [...merged.values()];
-  $("setList").innerHTML = setInfo.map((x) => `<option value="${esc(x.set)}">`).join("");
-  if (!$("set").value && setInfo.length) $("set").value = setInfo[0].set;
+  // Newest first, then by code.
+  setInfo = [...merged.values()].sort((a, b) =>
+    (b.released || b.last_updated || "").localeCompare(a.released || a.last_updated || "") || a.set.localeCompare(b.set));
+  if (!setInfo.length) {
+    $("set").innerHTML = `<option value="">No sets available</option>`;
+    return status("Could not load the list of sets.", true);
+  }
+  $("set").innerHTML = setInfo.map((x) =>
+    `<option value="${esc(x.set)}">${esc(x.name ? `${x.name} (${x.set})` : x.set)}</option>`).join("");
+  const saved = store.get("set", "");
+  $("set").value = setInfo.some((x) => x.set === saved) ? saved : setInfo[0].set;
   fillFormats();
+  if (saved && $("set").value === saved) loadSet(); // pick up where you left off
 })();
 async function fetchRatings(set, format) {
   const prebuilt = staticSets.some((x) => x.set === set && x.formats.includes(format));
@@ -283,7 +290,7 @@ async function fetchRatings(set, format) {
     throw e;
   }
 }
-$("set").addEventListener("input", fillFormats);
+$("set").addEventListener("change", fillFormats);
 
 $("toggleFilters").onclick = () => {
   const f = $("filters");
@@ -291,7 +298,6 @@ $("toggleFilters").onclick = () => {
   $("toggleFilters").setAttribute("aria-expanded", String(!f.hidden));
 };
 $("load").onclick = loadSet;
-$("set").addEventListener("keydown", (e) => { if (e.key === "Enter") loadSet(); });
 
 // ---------- data ----------
 function status(msg, isError = false) {
@@ -302,7 +308,7 @@ function status(msg, isError = false) {
 async function loadSet() {
   const set = $("set").value.trim().toUpperCase();
   const format = $("format").value;
-  if (!set) return status("Enter a set code.", true);
+  if (!set) return status("Pick a set.", true);
   store.set("set", set); store.set("format", format);
   const prebuilt = staticSets.some((x) => x.set === set && x.formats.includes(format));
   status(prebuilt ? `Loading ${set} ${format}…` : `Loading ${set} ${format}… The first load of a set downloads 17lands' game file and can take a minute or two.`);
@@ -626,7 +632,6 @@ $("stage").addEventListener("touchend", (e) => {
   if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) { e.preventDefault(); go(dx < 0 ? 1 : -1); }
 });
 
-if ($("set").value) loadSet();
 </script>
 </body>
 </html>

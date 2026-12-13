@@ -7,7 +7,7 @@
 
 const fs = require("fs");
 const path = require("path");
-const { parseCardsCsv, computeStats, toRatings } = require("./stats");
+const { parseCardsCsv, computeStats, toRatings, fetchSetNames } = require("./stats");
 
 const SITE = "https://www.17lands.com";
 const DATA = "https://data.17landscapes.com";
@@ -69,6 +69,15 @@ async function getJson(url) {
     }
     if (entry.formats.length) index.push(entry);
   }
+
+  // Add set names and release dates (keeps earlier lookups from the previous index).
+  let previous = [];
+  try { previous = JSON.parse(fs.readFileSync(path.join(OUT, "index.json"), "utf8")); } catch {}
+  const known = {};
+  for (const x of previous) if (x.name) known[x.set] = { name: x.name, released: x.released || null };
+  const names = await fetchSetNames(index.map((x) => x.set), known);
+  for (const x of index) Object.assign(x, names[x.set] || { name: null, released: null });
+  index.sort((a, b) => (b.released || b.last_updated || "").localeCompare(a.released || a.last_updated || ""));
 
   fs.writeFileSync(path.join(OUT, "index.json"), JSON.stringify(index, null, 1));
   console.log(`Done: ${built} built, ${kept} unchanged, ${failed} failed.`);

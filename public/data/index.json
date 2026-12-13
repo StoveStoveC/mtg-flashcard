@@ -8,7 +8,9 @@
    "SealedCombined",
    "PremierDraftCombined"
   ],
-  "last_updated": "2026-12-08"
+  "last_updated": "2026-12-08",
+  "name": "Star Trek",
+  "released": "2026-11-13"
  },
  {
   "set": "FRA",
@@ -19,7 +21,9 @@
    "Sealed",
    "TradSealed"
   ],
-  "last_updated": "2026-10-17"
+  "last_updated": "2026-10-17",
+  "name": "Reality Fracture",
+  "released": "2026-10-02"
  },
  {
   "set": "HOB",
@@ -30,7 +34,9 @@
    "Sealed",
    "TradSealed"
   ],
-  "last_updated": "2026-08-30"
+  "last_updated": "2026-08-30",
+  "name": "The Hobbit",
+  "released": "2026-08-14"
  },
  {
   "set": "MSH",
@@ -41,7 +47,9 @@
    "Sealed",
    "TradSealed"
   ],
-  "last_updated": "2026-07-26"
+  "last_updated": "2026-07-26",
+  "name": "Marvel Super Heroes",
+  "released": "2026-06-26"
  },
  {
   "set": "SOS",
@@ -51,7 +59,9 @@
    "Sealed",
    "TradSealed"
   ],
-  "last_updated": "2026-06-02"
+  "last_updated": "2026-06-02",
+  "name": "Secrets of Strixhaven",
+  "released": "2026-04-24"
  },
  {
   "set": "TMT",
@@ -61,7 +71,9 @@
    "Sealed",
    "TradSealed"
   ],
-  "last_updated": "2026-04-08"
+  "last_updated": "2026-04-08",
+  "name": "Teenage Mutant Ninja Turtles",
+  "released": "2026-03-06"
  },
  {
   "set": "ECL",
@@ -71,7 +83,9 @@
    "Sealed",
    "TradSealed"
   ],
-  "last_updated": "2026-02-08"
+  "last_updated": "2026-02-08",
+  "name": "Lorwyn Eclipsed",
+  "released": "2026-01-23"
  },
  {
   "set": "TLA",
@@ -81,6 +95,8 @@
    "Sealed",
    "TradSealed"
   ],
-  "last_updated": "2026-01-10"
+  "last_updated": "2026-01-10",
+  "name": "Avatar: The Last Airbender",
+  "released": "2025-11-21"
  }
 ]
