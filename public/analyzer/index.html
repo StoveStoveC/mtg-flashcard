@@ -183,6 +183,7 @@ const state = {
   opts: store.get("opts", { includeSweepers: true, includePacify: true, includeSituational: true }),
   tableSort: { key: "score", dir: -1 },
   scatterMetric: store.get("scatterMetric", "score"),
+  tradeMv: "all",
 };
 
 function setStatus(msg, err) { const s = $("#status"); s.textContent = msg || ""; s.className = err ? "error" : ""; }
@@ -247,6 +248,7 @@ function analyze() {
 
 async function selectSet(set, fmt) {
   state.set = set;
+  state.tradeMv = "all";
   store.set("set", set);
   setStatus(`Loading ${set}…`);
   try {
@@ -373,7 +375,8 @@ function renderDetail() {
         <div class="panel">${scatter(r)}
           <div class="legend" style="margin-top:6px"><span><i style="background:var(--sel)"></i>${esc(cr.front)}</span><span><i style="background:var(--same)"></i>Same mana value</span><span><i style="background:var(--other)"></i>Other creatures</span></div>
         </div>
-        <h2>Trades up vs. trades down <span class="muted">every creature in the set; click a dot to open it</span></h2>
+        <h2>Trades up vs. trades down <span class="muted">click a dot to open it</span>
+          <select id="tradeMv" class="field small" style="margin-left:8px" aria-label="Mana value to show">${tradeMvOptions()}</select></h2>
         <div class="panel">${tradeChart(r)}</div>
       </div>
       <div>
@@ -464,10 +467,19 @@ const SEG_LABEL = { noBlockA: "Can't be blocked by it", noBlockB: "Can't block i
 const tradeDown = (r) => (r.combatOk && r.cheaperPool ? r.diesToCheaper.length / r.cheaperPool : null);
 const tradeUp = (r) => (r.combatOk && r.pricierPool ? r.killsPricier.length / r.pricierPool : null);
 const median = (xs) => { const a = [...xs].sort((p, q) => p - q), n = a.length; return n ? (n % 2 ? a[(n - 1) / 2] : (a[n / 2 - 1] + a[n / 2]) / 2) : null; };
+function tradeMvOptions() {
+  const mvs = [...new Set(state.analysis.results.filter((r) => r.combatOk).map((r) => r.cr.cmc))].sort((a, b) => a - b);
+  if (state.tradeMv !== "all" && !mvs.includes(Number(state.tradeMv))) state.tradeMv = "all";
+  return `<option value="all">All mana values</option>` + mvs.map((v) => `<option value="${v}" ${String(v) === String(state.tradeMv) ? "selected" : ""}>Mana value ${v}</option>`).join("");
+}
 function tradeChart(sel) {
   const all = state.analysis.results.filter((r) => r.combatOk);
   const pts = all.filter((r) => tradeDown(r) != null && tradeUp(r) != null);
   const left = all.length - pts.length;
+  // The mana value filter only hides dots. Every creature's numbers are still against the whole set,
+  // and the median lines stay at whole-set medians.
+  const mvFilter = state.tradeMv === "all" ? null : Number(state.tradeMv);
+  const shown = mvFilter == null ? pts : pts.filter((r) => r.cr.cmc === mvFilter);
   const W = 520, H = 320, m = { l: 62, r: 12, t: 14, b: 34 };
   const x = (v) => m.l + v * (W - m.l - m.r);
   const y = (v) => m.t + (1 - v) * (H - m.t - m.b);
@@ -484,26 +496,37 @@ function tradeChart(sel) {
     g += `<line x1="${x(mx)}" x2="${x(mx)}" y1="${m.t}" y2="${H - m.b}" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="6 4"/>`;
     g += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(my)}" y2="${y(my)}" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="6 4"/>`;
     // Median labels sit at the bottom of the vertical line and the left end of the horizontal one
-    g += `<text x="${x(mx) + 4}" y="${H - m.b - 6}">median ${pct(mx)}</text><text x="${m.l + 4}" y="${y(my) - 5}">median ${pct(my)}</text>`;
+    g += `<text x="${x(mx) + 4}" y="${H - m.b - 6}">set median ${pct(mx)}</text><text x="${m.l + 4}" y="${y(my) - 5}">set median ${pct(my)}</text>`;
     g += `<text x="${W - m.r - 6}" y="${m.t + 12}" text-anchor="end" style="fill:var(--text)">↖ Trades up, rarely down</text>`;
     g += `<text x="${W - m.r - 6}" y="${H - m.b - 6}" text-anchor="end" style="fill:var(--text)">Trades down, rarely up ↘</text>`;
   }
-  const order = [...pts].sort((a, b) => (a === sel) - (b === sel) || (a.cr.cmc === sel.cr.cmc) - (b.cr.cmc === sel.cr.cmc));
+  const order = [...shown].sort((a, b) => (a === sel) - (b === sel) || (a.cr.cmc === sel.cr.cmc) - (b.cr.cmc === sel.cr.cmc));
   for (const r of order) {
     const isSel = r === sel, same = r.cr.cmc === sel.cr.cmc;
     const fill = isSel ? "var(--sel)" : same ? "var(--same)" : "var(--other)";
     const tip = `${r.cr.front} · MV ${r.cr.cmc} · ${r.cr.power}/${r.cr.toughness} · dies to ${r.diesToCheaper.length} of ${r.cheaperPool} cheaper (${pct(tradeDown(r))}) · kills ${r.killsPricier.length} of ${r.pricierPool} pricier (${pct(tradeUp(r))})`;
     g += `<circle cx="${x(tradeDown(r)).toFixed(1)}" cy="${y(tradeUp(r)).toFixed(1)}" r="${isSel ? 7 : 4.5}" fill="${fill}" stroke="var(--panel)" stroke-width="2" data-tip="${esc(tip)}" data-card="${esc(r.cr.name)}" style="cursor:pointer"/>`;
   }
-  const on = pts.includes(sel);
+  // With a mana value selected, label stacks of creatures that land on the same spot (identical results).
+  if (mvFilter != null) {
+    const stacks = new Map();
+    for (const r of shown) { const key = `${tradeDown(r).toFixed(4)},${tradeUp(r).toFixed(4)}`; stacks.set(key, (stacks.get(key) || []).concat(r)); }
+    for (const list of stacks.values()) {
+      if (list.length < 2) continue;
+      const r = list[0];
+      g += `<text x="${x(tradeDown(r)) + 8}" y="${y(tradeUp(r)) + 4}" data-tip="${esc(list.map((o) => o.cr.front).join(", "))}">×${list.length}</text>`;
+    }
+  }
+  const on = shown.includes(sel);
   if (on) g += `<text x="${x(tradeDown(sel)) + 10}" y="${y(tradeUp(sel)) - 10}" style="fill:var(--text)">${esc(sel.cr.front)}</text>`;
   const note = !sel.combatOk ? `${esc(sel.cr.front)} has variable power or toughness, so it isn't plotted.`
+    : pts.includes(sel) && !on ? `Showing ${shown.length} creatures with mana value ${mvFilter}. ${esc(sel.cr.front)} (mana value ${sel.cr.cmc}) is hidden by the filter: dies to ${sel.diesToCheaper.length} of ${sel.cheaperPool} cheaper (${pct(tradeDown(sel))}), kills ${sel.killsPricier.length} of ${sel.pricierPool} pricier (${pct(tradeUp(sel))}).`
     : !on ? `${esc(sel.cr.front)} isn't plotted: there are no ${sel.cheaperPool ? "pricier" : "cheaper"} creatures in the set to compare it with.`
-    : `${esc(sel.cr.front)}: dies to ${sel.diesToCheaper.length} of ${sel.cheaperPool} cheaper creatures (${pct(tradeDown(sel))}), kills ${sel.killsPricier.length} of ${sel.pricierPool} pricier creatures (${pct(tradeUp(sel))}).`;
+    : `${mvFilter != null ? `Showing ${shown.length} creatures with mana value ${mvFilter}. ` : ""}${esc(sel.cr.front)}: dies to ${sel.diesToCheaper.length} of ${sel.cheaperPool} cheaper creatures (${pct(tradeDown(sel))}), kills ${sel.killsPricier.length} of ${sel.pricierPool} pricier creatures (${pct(tradeUp(sel))}).`;
   return `<svg viewBox="0 0 ${W} ${H + 6}" role="img" aria-label="Trades up against trades down">${g}</svg>
-    <div class="legend" style="margin-top:6px"><span><i style="background:var(--sel)"></i>${esc(sel.cr.front)}</span><span><i style="background:var(--same)"></i>Same mana value</span><span><i style="background:var(--other)"></i>Other creatures</span><span>Dashed: set medians</span></div>
+    <div class="legend" style="margin-top:6px"><span><i style="background:var(--sel)"></i>${esc(sel.cr.front)}</span><span><i style="background:var(--same)"></i>Same mana value</span><span><i style="background:var(--other)"></i>Other creatures</span><span>Dashed: whole-set medians</span></div>
     <div class="small" style="margin-top:6px">${note}</div>
-    <div class="small muted" style="margin-top:4px">Head-on combat, one creature against one. Shares rather than counts, because a cheap creature has few cheaper creatures to die to and an expensive one has few pricier creatures to kill.${left ? ` ${left} creature${left > 1 ? "s" : ""} at the lowest or highest mana value aren't plotted (nothing cheaper or pricier to compare).` : ""}</div>`;
+    <div class="small muted" style="margin-top:4px">Head-on combat, one creature against one. Each creature is compared against every other creature in the set, whichever mana value is shown. Shares rather than counts, because a cheap creature has few cheaper creatures to die to and an expensive one has few pricier creatures to kill.${left ? ` ${left} creature${left > 1 ? "s" : ""} at the lowest or highest mana value aren't plotted (nothing cheaper or pricier to compare).` : ""}</div>`;
 }
 
 function outcomeBars(r) {
@@ -732,8 +755,9 @@ document.addEventListener("click", (e) => {
   const row = e.target.closest("[data-card]"); if (row) return openCard(row.dataset.card);
 });
 $("#detail").addEventListener("change", (e) => {
-  if (e.target.id !== "scatterMetric") return;
-  state.scatterMetric = e.target.value; store.set("scatterMetric", state.scatterMetric);
+  if (e.target.id === "tradeMv") state.tradeMv = e.target.value;
+  else if (e.target.id === "scatterMetric") { state.scatterMetric = e.target.value; store.set("scatterMetric", state.scatterMetric); }
+  else return;
   const y = window.scrollY; renderDetail(); window.scrollTo(0, y);
 });
 $("#search").addEventListener("input", (e) => { state.search = e.target.value; renderList(); if (!$("#tableView").hidden) renderTable(); });
