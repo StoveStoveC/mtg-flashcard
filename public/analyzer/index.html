@@ -72,6 +72,19 @@
   .cardname { font-size: 22px; font-weight: 650; margin: 0; line-height: 1.2; }
   .facts { color: var(--muted); margin: 4px 0 8px; }
   .kws { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 14px; }
+  .whatif { margin: -4px 0 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 2px 12px; }
+  .whatif[open] { padding-bottom: 12px; }
+  .whatif > summary { font-weight: 600; }
+  .whatif > summary .muted { font-weight: 400; font-size: 12px; margin-left: 6px; }
+  .erow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 10px; }
+  .erow .lbl { color: var(--muted); font-size: 12px; min-width: 72px; }
+  .erow input[type=number] { width: 58px; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .btn.small { padding: 3px 9px; font-size: 12px; }
+  .editbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; background: #2b2417; border: 1px solid #6b5124; color: #f3d9a4;
+    border-radius: 10px; padding: 8px 12px; margin: 0 0 12px; font-size: 13px; }
+  .editbar b { color: #ffe7b8; }
+  .item .ed { color: #e7b65a; }
   .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
   .tile .s i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
   .tile .s span { white-space: nowrap; margin-right: 8px; }
@@ -222,7 +235,26 @@ const state = {
   tableSort: { key: "score", dir: -1 },
   scatterMetric: store.get("scatterMetric", "score"),
   chartMv: { trade: "all", removal: "all" },
+  edits: new Map(), // creature name -> what-if edit (see E.applyEdit); per set, kept until reset or reload
+  editOpen: false,
 };
+
+// What-if edits in the URL: edit=6/6,flying,deathtouch,ward2,protWU
+function encodeEdit(e) {
+  return [`${e.p}/${e.t}`, ...e.kw, ...(e.ward ? [`ward${e.ward}`] : []), ...(e.prot.length ? [`prot${e.prot.join("")}`] : [])].join(",");
+}
+function decodeEdit(str) {
+  const parts = String(str || "").split(",");
+  const m = (parts.shift() || "").match(/^(\d{1,2})\/(\d{1,2})$/);
+  if (!m) return null;
+  const e = { p: Number(m[1]), t: Math.max(1, Number(m[2])), kw: [], ward: 0, prot: [] };
+  for (const x of parts) {
+    if (E.EDIT_KW.includes(x)) e.kw.push(x);
+    else if (/^ward\d{1,2}$/.test(x)) e.ward = Number(x.slice(4));
+    else if (/^prot[WUBRG]+$/.test(x)) e.prot = [...new Set(x.slice(4).split(""))];
+  }
+  return e;
+}
 
 function setStatus(msg, err) { const s = $("#status"); s.textContent = msg || ""; s.className = err ? "error" : ""; }
 
@@ -275,7 +307,10 @@ function gihOf(cr) {
 }
 
 function analyze() {
-  state.analysis = E.analyzeSet(state.prep, state.opts);
+  const prep = !state.edits.size ? state.prep : Object.assign({}, state.prep, {
+    creatures: state.prep.creatures.map((c) => (state.edits.has(c.name) ? E.applyEdit(c, state.edits.get(c.name)) : c)),
+  });
+  state.analysis = E.analyzeSet(prep, state.opts);
   // 17lands GIH WR percentile within creatures, if loaded
   const rs = state.analysis.results;
   for (const r of rs) r.gih = gihOf(r.cr);
@@ -294,8 +329,11 @@ async function selectSet(set, fmt) {
     state.cards = cards;
     state.ratings = ratings;
     state.prep = E.prepareSet(cards);
+    state.edits = new Map();
+    const hp = new URLSearchParams(location.hash.slice(1));
+    const fromHash = hp.get("card"), hashEdit = decodeEdit(hp.get("edit"));
+    if (fromHash && hashEdit && state.prep.creatures.some((c) => c.name === fromHash)) { state.edits.set(fromHash, hashEdit); state.editOpen = true; }
     analyze();
-    const fromHash = new URLSearchParams(location.hash.slice(1)).get("card");
     const res = state.analysis.results;
     state.selected = res.find((r) => r.cr.name === fromHash) || res.find((r) => r.cr.name === store.get("card_" + set)) ||
       [...res].filter((r) => r.combatOk).sort((a, b) => a.cr.cn - b.cr.cn)[0] || res[0] || null;
@@ -354,7 +392,7 @@ function renderList() {
   $("#list").innerHTML = rows.map((r) => `
     <div class="item" role="option" data-name="${esc(r.cr.name)}" aria-current="${r === state.selected}">
       <span class="nm">${esc(r.cr.front)}</span><span class="val">${esc(sortValue[key](r))}</span>
-      <span class="sub">MV ${r.cr.cmc} · ${r.cr.power ?? "*"}/${r.cr.toughness ?? "*"} · ${esc(r.cr.colors.join("") || "C")} · ${esc(r.cr.rarity)}</span>
+      <span class="sub">MV ${r.cr.cmc} · ${r.cr.power ?? "*"}/${r.cr.toughness ?? "*"} · ${esc(r.cr.colors.join("") || "C")} · ${esc(r.cr.rarity)}${r.cr.edited ? ` · <span class="ed">✎ edited</span>` : ""}</span>
     </div>`).join("") || `<div class="muted" style="padding:12px">No creatures match.</div>`;
 }
 
@@ -411,11 +449,11 @@ function renderDetail() {
   el.dataset.w = String(el.clientWidth);
   const cr = r.cr;
   store.set("card_" + state.set, cr.name);
-  history.replaceState(null, "", `#set=${encodeURIComponent(state.set)}&card=${encodeURIComponent(cr.name)}`);
+  history.replaceState(null, "", `#set=${encodeURIComponent(state.set)}&card=${encodeURIComponent(cr.name)}` + (cr.edited ? `&edit=${encodeEdit(cr.edited)}` : ""));
   const sameN = state.analysis.results.filter((o) => o.cr.cmc === cr.cmc).length;
   const rem = r.removal, cheapest = rem.cheapest, e = r.evasion;
   const anthem = (cr.grants || []).some((g) => /\bgets? [+-]\d/.test(g));
-  const stats = cr.power == null ? `${cr.printed} (variable)` : `${cr.power}/${cr.toughness}` +
+  const stats = cr.edited ? `${cr.power}/${cr.toughness} (edited)` : cr.power == null ? `${cr.printed} (variable)` : `${cr.power}/${cr.toughness}` +
     (cr.counters || anthem ? ` (printed ${cr.printed}${cr.counters ? ` + ${cr.counters} counter${cr.counters > 1 ? "s" : ""}` : ""}${anthem ? " + its own anthem" : ""})` : "");
   const kws = kwList(cr);
 
@@ -467,6 +505,7 @@ function renderDetail() {
         <h2 class="cardname">${esc(cr.name)}</h2>
         <div class="facts">${cr.cmc} mana · ${esc(stats)} · ${esc(cr.types.replace(/^.*?— /, "") || cr.types)} · ${esc(cr.rarity)}</div>
         ${kws.length ? `<div class="kws">${kws.map((k) => `<span class="tag">${esc(k)}</span>`).join("")}</div>` : ""}
+        ${editPanel(cr)}
       </div>
       <div class="htiles"><div class="tiles">${tiles}</div>
         <div class="legend rankkey"><span>Rank among</span><span><i style="background:var(--other)"></i>all ${state.analysis.results.length} creatures</span><span><i style="background:var(--same)"></i>the ${sameN} at mana value ${cr.cmc}</span><span>· hover a box for its definition</span></div></div>
@@ -487,6 +526,68 @@ function renderDetail() {
   `;
   bindChartHover(el);
 }
+
+// ------------------------------------------------------------ what-if editor
+const KW_LABEL = { flying: "Flying", reach: "Reach", firstStrike: "First strike", doubleStrike: "Double strike", deathtouch: "Deathtouch",
+  indestructible: "Indestructible", hexproof: "Hexproof", unblockable: "Can't be blocked", defender: "Defender", cantBlock: "Can't block" };
+const COLOR_LABEL = { W: "White", U: "Blue", B: "Black", R: "Red", G: "Green" };
+function editSummary(cr) {
+  const a = E.editOf(cr.base), b = cr.edited, out = [];
+  if (a.p !== b.p || a.t !== b.t) out.push(`${a.p ?? "*"}/${a.t ?? "*"} → <b>${b.p}/${b.t}</b>`);
+  for (const k of E.EDIT_KW) {
+    if (b.kw.includes(k) && !a.kw.includes(k)) out.push(`<b>+ ${KW_LABEL[k]}</b>`);
+    if (!b.kw.includes(k) && a.kw.includes(k)) out.push(`<b>− ${KW_LABEL[k]}</b>`);
+  }
+  if (a.ward !== b.ward) out.push(b.ward ? `<b>Ward {${b.ward}}</b>` : "<b>− Ward</b>");
+  for (const c of b.prot) if (!a.prot.includes(c)) out.push(`<b>+ Protection from ${COLOR_LABEL[c].toLowerCase()}</b>`);
+  for (const c of a.prot) if (!b.prot.includes(c)) out.push(`<b>− Protection from ${COLOR_LABEL[c].toLowerCase()}</b>`);
+  return out.join(" · ");
+}
+function editPanel(cr) {
+  const e = cr.edited || E.editOf(cr);
+  const chip = (name, val, on, label) => `<label class="chip"><input type="checkbox" name="${name}" value="${val}" ${on ? "checked" : ""}><span>${label}</span></label>`;
+  const bar = cr.edited ? `<div class="editbar"><span>✎ Edited: ${editSummary(cr)}. Every number on this page uses the edited version, and so does every other creature's matchup against it.</span>
+    <button type="button" class="btn small" data-editreset>Undo edit</button></div>` : "";
+  return `${bar}<details class="whatif" id="whatif" ${state.editOpen ? "open" : ""}><summary>✎ What if…<span class="muted">set its stats and keywords yourself, for example if you'll always meet a condition</span></summary>
+    <form id="editForm" autocomplete="off">
+      <div class="erow"><span class="lbl">Power / toughness</span>
+        <input class="field small" type="number" name="p" min="0" max="99" required value="${e.p ?? ""}" aria-label="Power"> /
+        <input class="field small" type="number" name="t" min="1" max="99" required value="${e.t ?? ""}" aria-label="Toughness">
+        <button type="button" class="btn small" data-bump="1">+1/+1</button><button type="button" class="btn small" data-bump="-1">−1/−1</button></div>
+      <div class="erow"><span class="lbl">Keywords</span>${E.EDIT_KW.map((k) => chip("kw", k, e.kw.includes(k), KW_LABEL[k])).join("")}</div>
+      <div class="erow"><span class="lbl">Ward</span><input class="field small" type="number" name="ward" min="0" max="20" value="${e.ward}" aria-label="Ward mana cost (0 for none)">
+        <span class="lbl" style="min-width:0;margin-left:8px">Protection from</span>${"WUBRG".split("").map((c) => chip("prot", c, e.prot.includes(c), c)).join("")}</div>
+      <div class="erow"><button type="submit" class="btn primary">Rerun analysis</button>
+        ${cr.edited ? `<button type="button" class="btn" data-editreset>Back to the card's own reading</button>` : ""}
+        <span class="muted" style="font-size:12px">Ward and protection only affect removal. Turn-only keywords from the card's text still apply.${cr.base && cr.base.ward && cr.base.ward.nonMana ? ` ${esc(cr.base.ward.text)} is kept unless you set a mana ward.` : cr.ward && cr.ward.nonMana ? ` ${esc(cr.ward.text)} is kept unless you set a mana ward.` : ""}</span></div>
+    </form></details>`;
+}
+function rerunKeeping(name) {
+  const y = window.scrollY;
+  analyze();
+  state.selected = state.analysis.results.find((r) => r.cr.name === name) || state.analysis.results[0];
+  renderAll(); window.scrollTo(0, y);
+}
+$("#detail").addEventListener("submit", (e) => {
+  if (e.target.id !== "editForm") return;
+  e.preventDefault();
+  const f = new FormData(e.target), cr = state.selected.cr, base = cr.base || cr;
+  const ed = { p: Math.max(0, Math.round(Number(f.get("p")))), t: Math.max(1, Math.round(Number(f.get("t")))),
+    kw: f.getAll("kw"), ward: Math.max(0, Math.round(Number(f.get("ward")) || 0)), prot: f.getAll("prot") };
+  if (base.power != null && E.sameEdit(ed, E.editOf(base))) state.edits.delete(base.name); else state.edits.set(base.name, ed);
+  state.editOpen = true;
+  rerunKeeping(base.name);
+});
+$("#detail").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-bump]");
+  if (b) {
+    const form = b.form, d = Number(b.dataset.bump);
+    form.p.value = Math.max(0, (Number(form.p.value) || 0) + d); form.t.value = Math.max(1, (Number(form.t.value) || 0) + d);
+    return;
+  }
+  if (e.target.closest("[data-editreset]")) { const name = state.selected.cr.name; state.edits.delete(name); rerunKeeping(name); }
+});
+$("#detail").addEventListener("toggle", (e) => { if (e.target.id === "whatif") state.editOpen = e.target.open; }, true);
 
 const attackVal = (r) => (!r.attack ? "–" : r.attack.unable ? "can't" : fmtScore(r.attack.score));
 const METRIC_LABEL = { score: "Head-on", attack: "Attacking", block: "Blocking" };

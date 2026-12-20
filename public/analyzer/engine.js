@@ -21,6 +21,7 @@
     "Only a creature's own unconditional text counts. Abilities it grants to others, or only for a turn, or only under a condition, are ignored.",
     "Power and toughness are printed values plus +1/+1 counters it enters with. Conditional counters (Raid, \"if ...\") aren't added; Converge assumes two colors. Creatures with * in power or toughness are left out of combat.",
     "Keywords a creature has only on your turn (\"During your turn, this creature has first strike\") count in the attacking score; only on the opponent's turn, in the blocking score. Head-on ignores both. Other conditions (\"as long as you control a Goblin\", \"as long as it's untapped\") are ignored.",
+    "Conditions are yours to judge: \"What if…\" on a creature's page sets its power, toughness and keywords (say, the 5 counters it gets if you met a condition) and reruns everything with that version.",
     "Grants to \"creatures you control\" apply to the creature itself when it fits (\"Artifact creatures you control get +1/+1\" on an artifact creature); \"other creatures you control\" don't. \"Attacking creatures you control\" grants count only in the attacking score.",
     "Removal is read from card text by pattern matching; the Removal tab shows how each card was read. Unrecognized wording isn't counted.",
     "Removal cost is the spell's mana value, or the ability's mana cost for abilities like \"{1}{W}, Discard this card\". X spells add the X needed.",
@@ -787,6 +788,29 @@
     return { results, removal, counted, opts: { includeSweepers, includePacify, includeSituational } };
   }
 
+  // What-if edits: the user sets power/toughness and the combat/removal keywords themselves.
+  // edit = { p, t, kw: [names from EDIT_KW], ward: mana (0 = none), prot: ["W", ...] }.
+  // Keywords that only apply on one player's turn (cr.turn) are kept as they are.
+  const EDIT_KW = ["flying", "reach", "firstStrike", "doubleStrike", "deathtouch", "indestructible", "hexproof", "unblockable", "defender", "cantBlock"];
+  function applyEdit(cr, e) {
+    const kw = Object.assign({}, cr.kw);
+    for (const k of EDIT_KW) kw[k] = e.kw.includes(k);
+    if (kw.hexproof) kw.shroud = false;
+    const keepOddWard = !e.ward && cr.ward && cr.ward.nonMana; // "Ward—Pay 3 life" has no mana number to edit
+    return Object.assign({}, cr, {
+      power: e.p, toughness: e.t, kw,
+      ward: e.ward > 0 ? { mana: e.ward, text: `Ward {${e.ward}}` } : keepOddWard ? cr.ward : null,
+      protFrom: e.prot.slice(), edited: e, base: cr,
+    });
+  }
+  function editOf(cr) {
+    return { p: cr.power, t: cr.toughness, kw: EDIT_KW.filter((k) => cr.kw[k]),
+      ward: cr.ward && !cr.ward.nonMana ? cr.ward.mana : 0, prot: cr.protFrom.slice() };
+  }
+  function sameEdit(a, b) {
+    return a.p === b.p && a.t === b.t && a.ward === b.ward && a.kw.slice().sort().join() === b.kw.slice().sort().join() && a.prot.slice().sort().join() === b.prot.slice().sort().join();
+  }
+
   // Share of values strictly below v, plus half of ties, among non-null values (0..1). null if v is null.
   function percentile(values, v) {
     if (v == null) return null;
@@ -801,6 +825,6 @@
     ASSUMPTIONS, RARITY_WEIGHT, COLORS,
     compactCard, manaValueOf, readCreature, fight, canBlock,
     parseTargetPhrase, matchesFilter, describeFilter, parseRemovalFromCard, describeRemoval, removalVs,
-    prepareSet, analyzeSet, percentile,
+    prepareSet, analyzeSet, percentile, EDIT_KW, applyEdit, editOf, sameEdit,
   };
 });

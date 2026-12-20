@@ -210,3 +210,18 @@ test("grants to creatures you control include itself when it fits; 'other' exclu
   assert.equal(cr("Rhino lord", { type: "Creature — Boar", p: "2", t: "2", text: "Rhinos you control have menace." }).kw.menace, false);
   assert.equal(cr("Cond", { p: "2", t: "2", text: "Creatures you control get +1/+0 and have trample as long as you gained life this turn." }).power, 2);
 });
+
+test("what-if edits replace stats and keywords and change the results", () => {
+  const base = cr("Small", { p: "1", t: "1", text: "" });
+  const ed = E.applyEdit(base, { p: 6, t: 6, kw: ["flying", "deathtouch"], ward: 2, prot: ["R"] });
+  assert.deepEqual([ed.power, ed.toughness, ed.kw.flying, ed.kw.deathtouch, ed.ward.mana, ed.protFrom[0]], [6, 6, true, true, 2, "R"]);
+  assert.equal(ed.base, base);
+  assert.ok(E.sameEdit(E.editOf(base), { p: 1, t: 1, kw: [], ward: 0, prot: [] }));
+  const flier = cr("Flier", { p: "1", t: "1", text: "Flying" });
+  assert.equal(E.applyEdit(flier, { p: 1, t: 1, kw: [], ward: 0, prot: [] }).kw.flying, false);
+  const bear = cr("Bear", { p: "2", t: "2", text: "" });
+  const before = E.analyzeSet({ creatures: [base, bear], removal: [], unparsed: [] }).results[0];
+  const after = E.analyzeSet({ creatures: [ed, bear], removal: [], unparsed: [] }).results[0];
+  assert.equal(before.vs[0].outcome, "lose");
+  assert.equal(after.vs[0].outcome, "win");
+});
