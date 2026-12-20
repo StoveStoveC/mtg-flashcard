@@ -16,13 +16,13 @@
   "use strict";
 
   const ASSUMPTIONS = [
-    "Combat is one creature against one creature, with no pump spells, auras, equipment, or other cards on the battlefield.",
-    "Head-on numbers (combat score, dies to cheaper, kills pricier) ignore who is attacking. The attacking and blocking scores add evasion: a creature that can't legally block or be blocked counts as getting past or failing to block. Menace is ignored in those two scores (it assumes a second blocker exists).",
-    "Combat keywords modeled: first strike, double strike, deathtouch, indestructible. Evasion (flying, reach, skulk, \"can't be blocked\", \"can't be blocked by ...\", \"can't block\", defender) is read only from the creature's own text. It changes the attacking/blocking scores and the Evasion section, not the head-on numbers. Abilities that grant evasion to other creatures, or only for a turn, or only under a condition, are ignored.",
-    "Power and toughness are printed values plus '+1/+1 counters it enters with'. Conditional bonuses (\"gets +1/+1 as long as...\") are ignored. Creatures with * in power or toughness are excluded from combat numbers.",
-    "Removal is read from oracle text with pattern matching. Each removal effect's 'Parsed as' line shows what the parser understood. Unrecognized wording is not counted.",
-    "Removal cost is the spell's mana value. For an activated ability (\"{1}{W}, Discard this card: ...\") it is the ability's mana cost. For X spells it is mana value + the X needed.",
-    "Hexproof and shroud block targeted removal. Ward {N} adds N to the cost. Protection from a color blocks targeted removal of that color.",
+    "Combat is one creature against one, with nothing else on the battlefield: no pump spells, auras or equipment.",
+    "Modeled in combat: first strike, double strike, deathtouch, indestructible. Evasion (flying, reach, skulk, can't be blocked, can't be blocked by …, can't block, defender) affects only the attacking and blocking scores. Menace is ignored.",
+    "Only a creature's own unconditional text counts. Abilities it grants to others, or only for a turn, or only under a condition, are ignored.",
+    "Power and toughness are printed values plus +1/+1 counters it enters with. Creatures with * in power or toughness are left out of combat.",
+    "Removal is read from card text by pattern matching; the Removal tab shows how each card was read. Unrecognized wording isn't counted.",
+    "Removal cost is the spell's mana value, or the ability's mana cost for abilities like \"{1}{W}, Discard this card\". X spells add the X needed.",
+    "Hexproof and shroud stop targeted removal. Ward {N} adds N to the cost. Protection from a color stops targeted removal of that color.",
   ];
 
   const COLORS = ["W", "U", "B", "R", "G"];

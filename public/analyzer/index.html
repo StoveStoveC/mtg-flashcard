@@ -6,8 +6,8 @@
 <title>Limited Set Analyzer</title>
 <style>
   :root {
-    --bg: #14161a; --panel: #1d2026; --panel2: #23272e; --line: #2d313a; --grid: #2a2e36;
-    --text: #e8e9ec; --muted: #9aa0ab; --accent: #5b8def;
+    --bg: #14161a; --panel: #1b1e24; --panel2: #23272e; --line: #2b2f38; --grid: #2a2e36;
+    --text: #e8e9ec; --muted: #9aa0ab; --faint: #6d7380; --accent: #5b8def;
     /* Data colors (dark-mode steps of the validated reference palette) */
     --sel: #e76624;      /* the selected card */
     --same: #338ced;     /* same mana value */
@@ -17,139 +17,170 @@
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; background: var(--bg); color: var(--text);
-    font: 14px/1.45 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    font: 14px/1.5 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
   a { color: var(--accent); }
   button, input, select { font: inherit; color: inherit; }
-  header { display: flex; align-items: center; gap: 10px; padding: 10px 14px; flex-wrap: wrap;
-    border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 5; }
-  header h1 { font-size: 16px; margin: 0 8px 0 0; font-weight: 600; }
-  .field { background: #2a2e37; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
-  .btn { background: #2a2e37; border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; cursor: pointer; text-decoration: none; color: var(--text); }
-  .btn:hover { border-color: #444a56; }
+  header { display: flex; align-items: center; gap: 8px 10px; padding: 10px 16px; flex-wrap: wrap;
+    background: var(--panel); position: sticky; top: 0; z-index: 5; }
+  header h1 { font-size: 16px; margin: 0 6px 0 0; font-weight: 650; letter-spacing: .01em; }
+  .field { background: #262a32; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+  .field.small { padding: 4px 8px; font-size: 12px; }
+  .btn { background: #262a32; border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; cursor: pointer; text-decoration: none; color: var(--text); }
+  .btn:hover, .field:hover { border-color: #444a56; }
   .spacer { flex: 1; }
-  .tabs { display: flex; gap: 4px; padding: 8px 14px 0; border-bottom: 1px solid var(--line); background: var(--panel); flex-wrap: wrap; }
-  .tab { padding: 8px 14px; border: 1px solid transparent; border-bottom: none; border-radius: 8px 8px 0 0; cursor: pointer; color: var(--muted); background: none; }
-  .tab[aria-selected="true"] { background: var(--bg); color: var(--text); border-color: var(--line); margin-bottom: -1px; }
-  #status { padding: 8px 14px; color: var(--muted); min-height: 20px; }
-  #status.error { color: var(--lose); }
+  .hlabel { color: var(--muted); font-size: 12px; }
+  .tabs { display: flex; gap: 2px; padding: 0 12px; border-bottom: 1px solid var(--line); background: var(--panel); overflow-x: auto; scrollbar-width: none; }
+  .tab { padding: 9px 12px; border: none; border-bottom: 2px solid transparent; cursor: pointer; color: var(--muted); background: none; white-space: nowrap; }
+  .tab:hover { color: var(--text); }
+  .tab[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
+  #status { padding: 6px 16px; color: var(--faint); font-size: 12px; min-height: 18px; }
+  #status.error { color: var(--lose); font-size: 14px; }
   .view[hidden] { display: none !important; }
   .muted { color: var(--muted); }
   .small { font-size: 12px; }
-  .credits { margin-top: 28px; padding-top: 12px; padding-bottom: 20px; border-top: 1px solid var(--line, #2a2f38); line-height: 1.5; }
+  .credits { margin-top: 32px; padding: 14px 16px 22px; border-top: 1px solid var(--line); line-height: 1.5; color: var(--faint); }
+  .credits p { margin: 4px 0; max-width: 1000px; }
   .credits a { color: inherit; }
 
   /* Creature view */
-  #creatureView { display: grid; grid-template-columns: 300px 1fr; gap: 0; min-height: calc(100dvh - 140px); }
+  #creatureView { display: grid; grid-template-columns: 280px 1fr; min-height: calc(100dvh - 120px); }
   #listPane { border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0;
-    position: sticky; top: 56px; height: calc(100dvh - 56px); align-self: start; }
-  @media (max-width: 860px) { #creatureView { grid-template-columns: 1fr; } #listPane { position: static; height: 40vh; } }
+    position: sticky; top: 52px; height: calc(100dvh - 52px); align-self: start; }
+  @media (max-width: 860px) { #creatureView { grid-template-columns: 1fr; } #listPane { position: static; height: 36vh; border-right: none; border-bottom: 1px solid var(--line); } }
   #listControls { padding: 10px; display: grid; gap: 8px; border-bottom: 1px solid var(--line); }
-  #listControls .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  #listControls .row { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
   .chip { position: relative; }
   .chip input { position: absolute; opacity: 0; pointer-events: none; }
-  .chip span { display: inline-block; min-width: 30px; text-align: center; padding: 3px 8px; border-radius: 999px;
-    border: 1px solid var(--line); background: #2a2e37; cursor: pointer; user-select: none; font-size: 12px; }
+  .chip span { display: inline-block; min-width: 28px; text-align: center; padding: 2px 8px; border-radius: 999px;
+    border: 1px solid var(--line); background: #262a32; cursor: pointer; user-select: none; font-size: 12px; }
   .chip input:checked + span { background: var(--accent); border-color: var(--accent); color: #fff; }
   .chip input:focus-visible + span { outline: 2px solid #fff; }
   #list { overflow-y: auto; flex: 1; min-height: 0; }
-  .item { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 7px 10px; border-bottom: 1px solid #22252c; cursor: pointer; }
+  .item { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; padding: 7px 12px; border-bottom: 1px solid #1f2228; cursor: pointer; }
   .item:hover { background: var(--panel2); }
-  .item[aria-current="true"] { background: #263042; }
+  .item[aria-current="true"] { background: #243046; box-shadow: inset 3px 0 0 var(--accent); }
   .item .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .item .val { font-variant-numeric: tabular-nums; text-align: right; }
-  .item .sub { grid-column: 1 / -1; color: var(--muted); font-size: 12px; }
+  .item .val { font-variant-numeric: tabular-nums; text-align: right; font-weight: 600; }
+  .item .sub { grid-column: 1 / -1; color: var(--faint); font-size: 12px; }
 
-  #detail { padding: 16px; min-width: 0; }
-  .top { display: grid; grid-template-columns: 220px 1fr; gap: 18px; align-items: start; }
-  @media (max-width: 640px) { .top { grid-template-columns: 1fr; } .top img { max-width: 240px; } }
-  .top img { width: 100%; border-radius: 4.75% / 3.5%; display: block; background: #000; }
-  .cardname { font-size: 20px; font-weight: 600; margin: 0; }
-  .facts { color: var(--muted); margin: 2px 0 12px; }
-  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
-  .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  #detail { padding: 18px 20px; min-width: 0; max-width: 1400px; }
+  @media (max-width: 640px) { #detail { padding: 14px 12px; } }
+  .hero { display: grid; grid-template-columns: 200px 1fr; grid-template-areas: "img head" "img tiles"; grid-template-rows: auto 1fr; gap: 0 20px; align-items: start; }
+  .hero .himg { grid-area: img; } .hero .hhead { grid-area: head; } .hero .htiles { grid-area: tiles; }
+  @media (max-width: 640px) { .hero { grid-template-columns: 100px 1fr; grid-template-areas: "img head" "tiles tiles"; gap: 12px; } .tiles { grid-template-columns: 1fr 1fr; } }
+  .hero img { width: 100%; border-radius: 4.75% / 3.5%; display: block; background: #000; }
+  .cardname { font-size: 22px; font-weight: 650; margin: 0; line-height: 1.2; }
+  .facts { color: var(--muted); margin: 4px 0 8px; }
+  .kws { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 14px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+  .tile .s i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
+  .tile .s span { white-space: nowrap; margin-right: 8px; }
+  .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; cursor: default; }
   .tile .k { color: var(--muted); font-size: 12px; }
-  .tile .v { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.2; margin-top: 2px; }
-  .tile .s { color: var(--muted); font-size: 12px; margin-top: 2px; }
-  h2 { font-size: 15px; margin: 22px 0 8px; font-weight: 600; }
-  h2 .muted { font-weight: 400; font-size: 12px; margin-left: 6px; }
-  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
-  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-  @media (max-width: 1100px) { .grid2 { grid-template-columns: 1fr; } }
+  .tile .v { font-size: 24px; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1.2; margin-top: 2px; }
+  .tile .v small { font-size: 14px; color: var(--muted); font-weight: 500; }
+  .tile .s { color: var(--muted); font-size: 12px; margin-top: 4px; }
+  .mini { position: relative; height: 12px; margin-top: 8px; }
+  .mini .rail { position: absolute; left: 0; right: 0; top: 5px; height: 2px; background: var(--grid); border-radius: 1px; }
+  .mini .mid { position: absolute; left: 50%; top: 1px; height: 10px; width: 1px; background: #3a3f49; }
+  .mini .dot { position: absolute; top: 1px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; box-shadow: 0 0 0 2px var(--panel); }
+  .dot.all { background: var(--other); }
+  .dot.same { background: var(--same); }
+  .rankkey { margin-top: 8px; }
 
-  /* percentile rows */
-  .prow { display: grid; grid-template-columns: 170px 70px 1fr; gap: 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid #262a32; }
-  .prow:last-child { border-bottom: none; }
-  .prow .lbl { color: var(--muted); font-size: 13px; }
-  .prow .num { font-variant-numeric: tabular-nums; text-align: right; }
-  .track { position: relative; height: 26px; }
-  .track .rail { position: absolute; left: 0; right: 0; top: 12px; height: 2px; background: var(--grid); border-radius: 1px; }
-  .track .mid { position: absolute; left: 50%; top: 6px; height: 14px; width: 1px; background: #3a3f49; }
-  .track .dot { position: absolute; top: 7px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; box-shadow: 0 0 0 2px var(--panel); }
-  .track .dot.all { background: var(--other); }
-  .track .dot.same { background: var(--same); }
-  .legend { display: flex; gap: 14px; flex-wrap: wrap; color: var(--muted); font-size: 12px; align-items: center; }
+  h2.sec { font-size: 18px; margin: 30px 0 10px; font-weight: 650; padding-top: 14px; border-top: 1px solid var(--line); }
+  h3 { font-size: 14px; margin: 0 0 8px; font-weight: 600; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  h3 .sub { color: var(--muted); font-weight: 400; font-size: 12px; }
+  h3 .ctrls { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; min-width: 0; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 16px; align-items: start; }
+  @media (max-width: 1100px) { .grid2 { grid-template-columns: 1fr; } }
+  .facts3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 16px; }
+  @media (max-width: 640px) { .facts3 { gap: 6px; } .fact { padding: 8px 9px; } .fact .fv { font-size: 17px; } }
+  .fact { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; cursor: default; }
+  .fact .fk { color: var(--muted); font-size: 12px; }
+  .fact .fv { font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .fact .fv small { font-size: 13px; color: var(--muted); font-weight: 500; }
+  .fact .fl { color: var(--muted); font-size: 12px; }
+  .take { font-size: 13px; margin-top: 8px; }
+  .howto { margin-top: 6px; }
+  .howto > summary { color: var(--faint); font-size: 12px; padding: 2px 0; }
+  .howto p { color: var(--muted); font-size: 12px; margin: 4px 0 0; }
+  .legend { display: flex; gap: 4px 14px; flex-wrap: wrap; color: var(--muted); font-size: 12px; align-items: center; margin-top: 8px; }
   .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
   .legend i.sq { border-radius: 2px; }
 
-  /* charts */
+  /* charts: drawn at their on-screen width, so these sizes are real pixels */
   svg { display: block; width: 100%; height: auto; overflow: visible; }
-  svg text { fill: var(--muted); font-size: 11px; }
+  svg text { fill: var(--muted); font-size: 12px; }
+  svg text.hi { fill: var(--text); paint-order: stroke; stroke: var(--panel); stroke-width: 4px; stroke-linejoin: round; }
+  svg text.in { fill: #0e1013; font-weight: 600; }
   svg .axis { stroke: var(--grid); stroke-width: 1; }
   .tip { position: fixed; pointer-events: none; background: #0e1013; border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px;
-    font-size: 12px; z-index: 20; max-width: 280px; box-shadow: 0 6px 18px rgba(0,0,0,.4); }
+    font-size: 12px; z-index: 20; max-width: 300px; box-shadow: 0 6px 18px rgba(0,0,0,.4); }
   .tip[hidden] { display: none; }
 
   /* tables / lists */
   table { border-collapse: collapse; width: 100%; font-size: 13px; }
-  th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid #262a32; vertical-align: top; }
-  th { color: var(--muted); font-weight: 500; position: sticky; top: 0; background: var(--panel); cursor: pointer; white-space: nowrap; }
+  th, td { text-align: left; padding: 6px 9px; border-bottom: 1px solid #23262d; vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; position: sticky; top: 0; background: var(--panel); cursor: pointer; white-space: nowrap; z-index: 1; }
   th[aria-sort="ascending"]::after { content: " ▲"; } th[aria-sort="descending"]::after { content: " ▼"; }
-  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  #tableView td:first-child, #tableView th:first-child { position: sticky; left: 0; background: var(--bg); z-index: 2; }
+  #tableView th:first-child { background: var(--panel); z-index: 3; }
   tr.click { cursor: pointer; } tr.click:hover td { background: var(--panel2); }
-  details { margin-top: 10px; }
+  .pos { color: #7fb6f5; } .neg { color: #f08a8b; }
+  details { margin-top: 6px; }
   details > summary { cursor: pointer; color: var(--text); padding: 6px 0; }
-  .tag { display: inline-block; padding: 0 6px; border-radius: 4px; font-size: 11px; background: #2a2e37; color: var(--muted); margin-left: 4px; }
+  .lists details { border-bottom: 1px solid var(--line); }
+  .tag { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 11px; background: #262a32; color: var(--muted); border: 1px solid var(--line); }
   .out-win { color: var(--win); } .out-trade { color: var(--trade); } .out-lose { color: var(--lose); } .out-stall { color: var(--muted); }
   .wrap { padding: 16px; }
-  .scroll { max-height: 70vh; overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
+  .intro { color: var(--muted); font-size: 13px; margin: 0 0 12px; max-width: 900px; }
+  .scroll { max-height: 72vh; overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
   .oracle { white-space: pre-wrap; color: var(--muted); font-size: 12px; }
-  ul.assume li { margin: 6px 0; }
-  .opts { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; font-size: 13px; }
-  .opts label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+  .about { max-width: 860px; }
+  .about h2 { font-size: 16px; margin: 24px 0 8px; }
+  .about dl { margin: 0; }
+  .about dt { font-weight: 600; margin-top: 10px; }
+  .about dd { margin: 2px 0 0; color: var(--muted); }
+  ul.assume { padding-left: 18px; color: var(--muted); } ul.assume li { margin: 6px 0; }
+  .opts { display: grid; gap: 8px; font-size: 13px; }
+  .opts label { display: flex; gap: 8px; align-items: center; cursor: pointer; }
 </style>
 </head>
 <body>
 <header>
-  <h1>Limited Set Analyzer</h1>
+  <h1>Set Analyzer</h1>
   <select id="setSel" class="field" aria-label="Set"></select>
-  <label class="muted small" for="fmtSel">17lands data</label>
-  <select id="fmtSel" class="field" aria-label="17lands format"></select>
+  <span class="hlabel">Win rates</span>
+  <select id="fmtSel" class="field" aria-label="17lands win-rate format"></select>
   <span class="spacer"></span>
   <a class="btn" href="../">Flash cards</a>
 </header>
 <div class="tabs" role="tablist">
-  <button class="tab" role="tab" data-view="creatureView" aria-selected="true">Creatures</button>
-  <button class="tab" role="tab" data-view="tableView">Set table</button>
-  <button class="tab" role="tab" data-view="removalView">Removal in set</button>
-  <button class="tab" role="tab" data-view="methodView">Method &amp; options</button>
+  <button class="tab" role="tab" data-view="creatureView" aria-selected="true">Creature</button>
+  <button class="tab" role="tab" data-view="tableView">All creatures</button>
+  <button class="tab" role="tab" data-view="removalView">Removal</button>
+  <button class="tab" role="tab" data-view="methodView">How it works</button>
 </div>
 <div id="status"></div>
 
 <section id="creatureView" class="view">
   <div id="listPane">
     <div id="listControls">
-      <input id="search" class="field" type="search" placeholder="Search creatures" aria-label="Search creatures">
+      <input id="search" class="field" type="search" placeholder="Search creatures…" aria-label="Search creatures">
       <div class="row" id="colorChips"></div>
       <div class="row">
-        <label class="muted small" for="sortSel">Sort</label>
-        <select id="sortSel" class="field small">
-          <option value="score">Head-on score</option>
-          <option value="attack">Attacking score</option>
-          <option value="block">Blocking score</option>
-          <option value="diesCheaper">Dies to cheaper (fewest first)</option>
-          <option value="killsPricier">Kills pricier (most first)</option>
-          <option value="remCost">Cheapest removal (highest first)</option>
-          <option value="exposure">Removal exposure (lowest first)</option>
+        <label class="hlabel" for="sortSel">Sort</label>
+        <select id="sortSel" class="field small" style="flex:1">
+          <option value="score">Head-on</option>
+          <option value="attack">Attacking</option>
+          <option value="block">Blocking</option>
+          <option value="diesCheaper">Fewest cheaper killers</option>
+          <option value="killsPricier">Most pricier kills</option>
+          <option value="exposure">Removal resilience</option>
+          <option value="remCost">Cheapest removal (high first)</option>
           <option value="gih">17lands GIH WR</option>
           <option value="cmc">Mana value</option>
           <option value="cn">Set number</option>
@@ -269,8 +300,8 @@ async function selectSet(set, fmt) {
     state.selected = res.find((r) => r.cr.name === fromHash) || res.find((r) => r.cr.name === store.get("card_" + set)) ||
       [...res].filter((r) => r.combatOk).sort((a, b) => a.cr.cn - b.cr.cn)[0] || res[0] || null;
     const n = state.analysis.results.length, rem = state.analysis.counted.length;
-    setStatus(`${set}: ${cards.length} cards · ${n} creatures · ${rem} removal effects counted` +
-      (ratings ? ` · 17lands ${ratings.format}: ${ratings.games.toLocaleString()} games` : ""));
+    setStatus(`${n} creatures · ${rem} removal effects` +
+      (ratings ? ` · win rates from ${ratings.games.toLocaleString()} 17lands ${ratings.format} games` : " · no win rates"));
     renderAll();
   } catch (e) {
     setStatus(e.message || String(e), true);
@@ -297,7 +328,7 @@ const sortValue = {
   diesCheaper: (r) => (r.combatOk ? `${r.diesToCheaper.length}/${r.cheaperPool}` : "n/a"),
   killsPricier: (r) => (r.combatOk ? `${r.killsPricier.length}/${r.pricierPool}` : "n/a"),
   remCost: (r) => (r.removal.cheapest ? `${r.removal.cheapest.cost} mana` : "none"),
-  exposure: (r) => pct(r.removal.exposureW),
+  exposure: (r) => `${r.removal.hits.length}/${r.removal.pool}`,
   gih: (r) => pct(r.gih, 1),
   cmc: (r) => `MV ${r.cr.cmc}`,
   cn: (r) => `#${r.cr.cn}`,
@@ -339,137 +370,150 @@ function kwList(cr) {
   return out;
 }
 
+// Charts are drawn at the pixel width of their panel (measured before each render), so SVG text
+// shows at its CSS size on every screen instead of shrinking with a fixed viewBox.
+let CW = 520, FW = 900;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+function measureCharts() {
+  const dw = $("#detail").clientWidth - (window.innerWidth <= 640 ? 24 : 40);
+  if (dw <= 0) return;
+  CW = clamp(Math.floor((window.innerWidth > 1100 ? (dw - 16) / 2 : dw) - 26), 280, 760);
+  FW = clamp(Math.floor(dw - 26), 280, 1300);
+}
+const topPct = (p) => (p == null ? "–" : `Top ${clamp(Math.round((1 - p) * 100), 1, 100)}%`);
+const flip = (p) => (p ? { all: p.all == null ? null : 1 - p.all, same: p.same == null ? null : 1 - p.same } : {});
+const howto = (text) => `<details class="howto"><summary>How to read this</summary><p>${text}</p></details>`;
+const nOf = (n, d) => `${n}<small>/${d}</small>`;
+
+function rankTile(label, value, p, tip) {
+  const cr = state.selected.cr;
+  const dot = (x, cls) => (x == null ? "" : `<span class="dot ${cls}" style="left:${(x * 100).toFixed(1)}%"></span>`);
+  const has = p && p.all != null;
+  return `<div class="tile" data-tip="${esc(tip)}"><div class="k">${label}</div><div class="v">${value}</div>
+    <div class="mini">${has ? `<span class="rail"></span><span class="mid"></span>${dot(p.all, "all")}${dot(p.same, "same")}` : ""}</div>
+    <div class="s">${has ? `<span><i style="background:var(--other)"></i>${topPct(p.all)}</span>${p.same != null ? `<span><i style="background:var(--same)"></i>${topPct(p.same)}</span>` : ""}` : "not ranked"}</div></div>`;
+}
+function fact(kicker, value, label, tip) {
+  return `<div class="fact"${tip ? ` data-tip="${esc(tip)}"` : ""}><div class="fk">${kicker}</div><div class="fv">${value}</div><div class="fl">${label}</div></div>`;
+}
+
 function renderDetail() {
   const r = state.selected;
   const el = $("#detail");
   if (!r) { el.innerHTML = `<p class="muted">Pick a creature.</p>`; return; }
+  measureCharts();
+  el.dataset.w = String(el.clientWidth);
   const cr = r.cr;
   store.set("card_" + state.set, cr.name);
   history.replaceState(null, "", `#set=${encodeURIComponent(state.set)}&card=${encodeURIComponent(cr.name)}`);
   const sameN = state.analysis.results.filter((o) => o.cr.cmc === cr.cmc).length;
-  const rem = r.removal;
-  const cheapest = rem.cheapest;
-  const gih = r.gih;
-  const stats = cr.power == null ? `${cr.printed} (variable)` : `${cr.power}/${cr.toughness}` + (cr.counters ? ` (printed ${cr.printed} + ${cr.counters} counter${cr.counters > 1 ? "s" : ""})` : "");
+  const rem = r.removal, cheapest = rem.cheapest, e = r.evasion;
+  const stats = cr.power == null ? `${cr.printed} (variable)` : `${cr.power}/${cr.toughness}` + (cr.counters ? ` (${cr.printed} + ${cr.counters} counter${cr.counters > 1 ? "s" : ""})` : "");
+  const kws = kwList(cr);
+
+  const tiles = [
+    rankTile("Head-on", r.combatOk ? fmtScore(r.all.score) : "–", r.pct.score,
+      "One-on-one against every other creature: share it kills minus share that kill it. +100 kills everything and dies to nothing."),
+    rankTile("Attacking", attackVal(r), r.pct.attack,
+      "Attacking into each other creature. A creature that can't block it counts as a win (flying, can't be blocked, etc.)."),
+    rankTile("Blocking", r.block && r.block.n ? fmtScore(r.block.score) : "–", r.pct.block,
+      "Blocking each other creature. An attacker it can't block counts as a loss."),
+    rankTile("Removal that kills it", rem.pool ? nOf(rem.hits.length, rem.pool) : "–", flip(r.pct.exposure),
+      "Counted removal effects in the set that kill it. Rank is weighted by rarity; fewer is better."),
+    state.ratings ? rankTile(`17lands GIH WR`, r.gih == null ? "–" : pct(r.gih, 1), r.gih == null ? null : r.pct.gih,
+      `Win rate when drawn (${state.ratings.format}). The only number here measured from real games.`) : "",
+  ].join("");
+
+  const combat = !r.combatOk ? `<p class="muted">Power or toughness is variable (*), so combat isn't computed for this card.</p>` : `
+    <div class="facts3">
+      ${fact("Trades down", nOf(r.diesToCheaper.length, r.cheaperPool), "cheaper creatures kill it", "Creatures with lower mana value that kill it one-on-one. Fewer is better.")}
+      ${fact("Trades up", nOf(r.killsPricier.length, r.pricierPool), "pricier creatures it kills", "Creatures with higher mana value it kills one-on-one. More is better.")}
+      ${fact("Evasion", nOf(e.blockers, e.pool), "creatures can block it", evasionTip(r))}
+    </div>
+    <div class="panel"><h3>One-on-one results</h3>${outcomeBars(r)}
+      <div class="legend"><span><i class="sq" style="background:var(--win)"></i>Wins</span><span><i class="sq" style="background:var(--trade)"></i>Trades</span><span><i class="sq" style="background:var(--stall)"></i>Bounces</span><span><i class="sq" style="background:var(--lose)"></i>Loses</span><span><i class="sq" style="background:var(--noBlock)"></i>Unblockable / can't block</span></div>
+    </div>
+    <div class="grid2">
+      <div class="panel"><h3>Trades up vs. down <span class="ctrls">${mvPicker("trade")}</span></h3>${tradeChart(r)}</div>
+      <div class="panel"><h3>Score by mana value <span class="ctrls"><select id="scatterMetric" class="field small" aria-label="Score to plot">${Object.entries(METRIC_LABEL).map(([k, l]) => `<option value="${k}" ${k === state.scatterMetric ? "selected" : ""}>${l}</option>`).join("")}</select></span></h3>${scatter(r)}</div>
+    </div>`;
+
+  const t = rem.tempo;
+  const removal = !rem.pool ? `<p class="muted">No counted removal in this set.</p>` : `
+    <div class="facts3">
+      ${fact("Cheapest answer", cheapest ? `${cheapest.cost} mana` : "none", cheapest ? esc(cheapest.r.card) + (cheapest.r.rarity !== "common" && rem.cheapestCommon ? ` · common: ${rem.cheapestCommon.cost} mana` : "") : "nothing counted kills it")}
+      ${fact("Kills it", nOf(rem.hits.length, rem.pool), "counted removal effects", `Weighted by rarity: ${pct(rem.exposureW)}.`)}
+      ${fact("Tempo", rem.hits.length ? `${t.cheaper} · ${t.same} · ${t.pricier}` : "–", "cost less · same · more than it", "Mana spent to kill it (X and ward included) compared with its own mana value. Removal that costs less is a tempo loss for its owner.")}
+    </div>
+    <div class="grid2">
+      <div class="panel"><h3>Removal by mana spent</h3>${removalLadder(r)}
+        <div class="legend"><span><i class="sq" style="background:var(--lose)"></i>Costs less than it</span><span><i class="sq" style="background:var(--trade)"></i>Same</span><span><i class="sq" style="background:var(--win)"></i>Costs more</span><span><i class="sq" style="background:var(--bar-ghost)"></i>Doesn't kill it</span></div>
+        ${howto("Each bar is the set's counted removal at that cost; the colored part kills this creature. Cost includes any X and ward it takes. Removal that misses sits at its base cost. The orange tick is this creature's own mana value.")}</div>
+      <div class="panel"><h3>Compared with the set <span class="ctrls"><select class="field small" id="remMetric" aria-label="Which removal to count"><option value="all" ${state.remMetric !== "cheaper" ? "selected" : ""}>Any removal</option><option value="cheaper" ${state.remMetric === "cheaper" ? "selected" : ""}>Cheaper removal</option></select>${mvPicker("removal")}</span></h3>${removalHistogram(r)}</div>
+    </div>`;
 
   el.innerHTML = `
-    <div class="top">
-      <div>${cr.img ? `<img src="${esc(cr.img)}" alt="${esc(cr.name)}" loading="lazy">` : ""}</div>
-      <div>
-        <h2 class="cardname" style="margin:0">${esc(cr.name)}</h2>
-        <div class="facts">MV ${cr.cmc} · ${esc(stats)} · ${esc(cr.types)} · ${esc(cr.rarity)}${kwList(cr).length ? " · " + esc(kwList(cr).join(", ")) : ""}</div>
-        ${!r.combatOk ? `<p class="muted">Power or toughness is variable (*), so combat numbers are not computed for this card.</p>` : ""}
-        <div class="tiles">
-          ${tile("Dies to cheaper creatures", r.combatOk ? `${r.diesToCheaper.length}` : "–", r.combatOk ? `of ${r.cheaperPool} with lower MV (${pct(r.diesToCheaper.length / Math.max(1, r.cheaperPool))})` : "")}
-          ${tile("Kills pricier creatures", r.combatOk ? `${r.killsPricier.length}` : "–", r.combatOk ? `of ${r.pricierPool} with higher MV (${pct(r.killsPricier.length / Math.max(1, r.pricierPool))})` : "")}
-          ${tile("Cheapest removal it dies to", cheapest ? `${cheapest.cost} mana` : "none", cheapest ? `${esc(cheapest.r.card)}${cheapest.r.rarity !== "common" && rem.cheapestCommon ? ` · cheapest common: ${rem.cheapestCommon.cost} (${esc(rem.cheapestCommon.r.card)})` : ""}` : "no counted removal answers it")}
-          ${tile("Removal that answers it", `${rem.hits.length} of ${rem.pool}`, `${pct(rem.exposureW)} weighted by how often each rarity is opened`)}
-          ${tile("Removal tempo: cheaper vs. pricier", rem.hits.length ? `${rem.tempo.cheaper} vs. ${rem.tempo.pricier}` : "–", rem.hits.length ? `of the ${rem.hits.length} that kill it, ${rem.tempo.cheaper} cost less than its MV ${cr.cmc}, ${rem.tempo.pricier} more, ${rem.tempo.same} the same` : "no counted removal answers it")}
-          ${tile("Head-on score", r.combatOk ? fmtScore(r.all.score) : "–", r.combatOk ? `kills ${pct(r.all.killPct)} of creatures, dies to ${pct(r.all.diePct)}` : "")}
-          ${tile("Attacking score", attackVal(r), r.attack && r.attack.n ? `${pct(r.attack.noBlock / r.attack.n)} can't block it; it gets past or survives ${pct(r.attack.safePct)} of blockers` : "")}
-          ${tile("Blocking score", r.block && r.block.n ? fmtScore(r.block.score) : "–", r.block && r.block.n ? `blocks and survives ${pct(r.block.safePct)} of attackers; can't block ${pct(r.block.noBlock / r.block.n)}` : "")}
-          ${state.ratings ? tile(`17lands GIH WR (${esc(state.ratings.format)})`, gih == null ? "–" : pct(gih, 1), gih == null ? "not enough games" : `${ord(r.pct.gih.all)} percentile of creatures`) : ""}
-        </div>
+    <div class="hero">
+      <div class="himg">${cr.img ? `<img src="${esc(cr.img)}" alt="${esc(cr.name)}" loading="lazy">` : ""}</div>
+      <div class="hhead">
+        <h2 class="cardname">${esc(cr.name)}</h2>
+        <div class="facts">${cr.cmc} mana · ${esc(stats)} · ${esc(cr.types.replace(/^.*?— /, "") || cr.types)} · ${esc(cr.rarity)}</div>
+        ${kws.length ? `<div class="kws">${kws.map((k) => `<span class="tag">${esc(k)}</span>`).join("")}</div>` : ""}
       </div>
+      <div class="htiles"><div class="tiles">${tiles}</div>
+        <div class="legend rankkey"><span>Rank among</span><span><i style="background:var(--other)"></i>all ${state.analysis.results.length} creatures</span><span><i style="background:var(--same)"></i>the ${sameN} at mana value ${cr.cmc}</span><span>· hover a box for its definition</span></div></div>
     </div>
 
-    <h2>How it stacks up <span class="muted">percentile: 100th = best in set. Gray = all creatures, blue = same mana value (${sameN} creatures)</span></h2>
-    <div class="panel">${percentileRows(r)}</div>
+    <h2 class="sec">Combat</h2>${combat}
+    <h2 class="sec">Removal</h2>${removal}
 
-    <div class="grid2">
-      <div>
-        <h2>${esc(METRIC_LABEL[state.scatterMetric])} vs. mana value <span class="muted">every creature in the set; click a dot to open it</span>
-          <select id="scatterMetric" class="field small" style="margin-left:8px" aria-label="Score to plot">${Object.entries(METRIC_LABEL).map(([k, l]) => `<option value="${k}" ${k === state.scatterMetric ? "selected" : ""}>${l}</option>`).join("")}</select></h2>
-        <div class="panel">${scatter(r)}
-          <div class="legend" style="margin-top:6px"><span><i style="background:var(--sel)"></i>${esc(cr.front)}</span><span><i style="background:var(--same)"></i>Same mana value</span><span><i style="background:var(--other)"></i>Other creatures</span></div>
-        </div>
-        <h2>Trades up vs. trades down <span class="muted">click a dot to open it</span>
-          ${mvPicker("trade")}</h2>
-        <div class="panel">${tradeChart(r)}</div>
-      </div>
-      <div>
-        <h2>One-on-one outcomes <span class="muted">head-on, attacking into each possible blocker, and blocking each possible attacker</span></h2>
-        <div class="panel">${outcomeBars(r)}
-          <div class="legend" style="margin-top:8px"><span><i class="sq" style="background:var(--win)"></i>Wins</span><span><i class="sq" style="background:var(--trade)"></i>Trades</span><span><i class="sq" style="background:var(--stall)"></i>Bounces</span><span><i class="sq" style="background:var(--lose)"></i>Loses</span><span><i class="sq" style="background:var(--noBlock)"></i>No block possible (attacking: gets past; blocking: can't block it)</span></div>
-        </div>
-        <h2>Removal ladder <span class="muted">removal effects in the set that answer it, by mana spent</span></h2>
-        <div class="panel">${removalLadder(r)}
-          <div class="legend" style="margin-top:8px"><span><i class="sq" style="background:var(--lose)"></i>Answers it for less mana (tempo loss for its owner)</span><span><i class="sq" style="background:var(--trade)"></i>Same mana</span><span><i class="sq" style="background:var(--win)"></i>More mana (tempo gain for its owner)</span><span><i class="sq" style="background:var(--bar-ghost)"></i>Doesn't answer it (restriction, too little damage, hexproof…)</span></div>
-        </div>
-        <h2>Removal: how much of it kills each creature <span class="muted">hover a bar to see its creatures</span>
-          <select class="field small" id="remMetric" style="margin-left:8px" aria-label="Which removal to count"><option value="all" ${state.remMetric !== "cheaper" ? "selected" : ""}>Any removal that kills it</option><option value="cheaper" ${state.remMetric === "cheaper" ? "selected" : ""}>Removal that kills it for less mana</option></select>${mvPicker("removal")}</h2>
-        <div class="panel">${removalHistogram(r)}</div>
-      </div>
+    <h2 class="sec">Lists</h2>
+    <div class="lists">
+      ${matchList("Cheaper creatures that kill it", r.diesToCheaper, true)}
+      ${matchList("Pricier creatures it kills", r.killsPricier, false)}
+      ${matchList(`Every matchup at mana value ${cr.cmc}`, r.vs.filter((v) => v.other.cmc === cr.cmc).sort((a, b) => outRank(a) - outRank(b)), false)}
+      <details><summary>Removal that kills it (${rem.hits.length})</summary>${removalHitsTable(r)}</details>
+      <details><summary>Removal that doesn't, and why (${rem.pool - rem.hits.length})</summary>${removalMissTable(r)}</details>
+      <details><summary>Card text</summary><div class="oracle">${esc(cr.oracle)}</div></details>
     </div>
-
-    <h2>Evasion</h2>
-    <div class="panel small">${evasionText(r)}</div>
-
-    <h2>Details</h2>
-    ${matchList("Dies to cheaper creatures", r.diesToCheaper, true)}
-    ${matchList("Kills more expensive creatures", r.killsPricier, false)}
-    ${matchList("Same mana value: all matchups", r.vs.filter((v) => v.other.cmc === cr.cmc).sort((a, b) => outRank(a) - outRank(b)), false)}
-    <details><summary>Removal that answers it (${rem.hits.length})</summary>${removalHitsTable(r)}</details>
-    <details><summary>Removal that doesn't, and why (${rem.pool - rem.hits.length})</summary>${removalMissTable(r)}</details>
-    <details><summary>Oracle text</summary><div class="oracle">${esc(cr.oracle)}</div></details>
   `;
   bindChartHover(el);
 }
 
-const attackVal = (r) => (!r.attack ? "–" : r.attack.unable ? "can't attack" : fmtScore(r.attack.score));
-const METRIC_LABEL = { score: "Head-on score", attack: "Attacking score", block: "Blocking score" };
+const attackVal = (r) => (!r.attack ? "–" : r.attack.unable ? "can't" : fmtScore(r.attack.score));
+const METRIC_LABEL = { score: "Head-on", attack: "Attacking", block: "Blocking" };
 const metricOf = (r, k) => (k === "score" ? (r.combatOk ? r.all.score : null) : r[k] && r[k].score != null ? r[k].score : null);
 const outRank = (v) => ({ win: 0, trade: 1, stall: 2, lose: 3 }[v.outcome]);
-function tile(k, v, s) { return `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s || ""}</div></div>`; }
-
-function percentileRows(r) {
-  const rows = [
-    ["Head-on score", "score", r.combatOk ? fmtScore(r.all.score) : "–", false],
-    ["Attacking score", "attack", attackVal(r), false],
-    ["Blocking score", "block", r.block && r.block.n ? fmtScore(r.block.score) : "–", false],
-    ["Kills (share of creatures)", "killPct", pct(r.all.killPct), false],
-    ["Survives (share it doesn't die to)", "diePct", r.combatOk ? pct(1 - r.all.diePct) : "–", true],
-    ["Power", "power", r.cr.power ?? "*", false],
-    ["Toughness", "toughness", r.cr.toughness ?? "*", false],
-    ["Removal resistance", "exposure", r.removal.exposureW == null ? "–" : pct(1 - r.removal.exposureW), true],
-  ];
-  if (state.ratings) rows.push(["17lands GIH WR", "gih", pct(r.gih, 1), false]);
-  return rows.map(([label, key, val, invert]) => {
-    const p = r.pct[key] || {};
-    const f = (x) => (x == null ? null : invert ? 1 - x : x);
-    const a = f(p.all), s = f(p.same);
-    const dot = (x, cls, what) => (x == null ? "" : `<span class="dot ${cls}" style="left:${(x * 100).toFixed(1)}%" data-tip="${esc(`${what}: ${ord(x)} percentile`)}"></span>`);
-    return `<div class="prow"><span class="lbl">${label}</span><span class="num">${esc(val)}</span>
-      <div class="track"><span class="rail"></span><span class="mid"></span>${dot(a, "all", "All creatures")}${dot(s, "same", `Mana value ${r.cr.cmc}`)}</div></div>`;
-  }).join("") + `<div class="legend" style="margin-top:6px"><span><i style="background:var(--other)"></i>vs. all creatures</span><span><i style="background:var(--same)"></i>vs. same mana value</span><span>Left = worst in set · middle line = median · right = best</span></div>`;
-}
 
 // Scatter: x = mana value (jittered), y = combat score
 function scatter(sel) {
-  const W = 520, H = 300, m = { l: 36, r: 12, t: 10, b: 30 };
+  const W = CW, H = clamp(Math.round(W * 0.6), 230, 320), m = { l: 38, r: 10, t: 12, b: 34 };
   const k = state.scatterMetric;
   const pts = state.analysis.results.filter((r) => metricOf(r, k) != null);
   const maxMv = Math.min(10, Math.max(7, ...pts.map((r) => r.cr.cmc)));
-  const x = (mv) => m.l + (Math.min(mv, maxMv) / maxMv) * (W - m.l - m.r);
+  const x = (mv) => m.l + (Math.min(mv, maxMv) / maxMv) * (W - m.l - m.r - 8) + 4;
   const y = (s) => m.t + ((1 - s) / 2) * (H - m.t - m.b);
-  const jitter = (name) => { let h = 0; for (const c of name) h = (h * 31 + c.charCodeAt(0)) | 0; return ((h % 1000) / 1000) * 14 - 7; };
+  const jw = Math.min(7, (W - m.l - m.r) / maxMv / 3);
+  const jitter = (name) => { let h = 0; for (const c of name) h = (h * 31 + c.charCodeAt(0)) | 0; return ((h % 1000) / 1000) * 2 * jw - jw; };
   let g = "";
   for (const s of [-1, -0.5, 0, 0.5, 1]) g += `<line class="axis" x1="${m.l}" x2="${W - m.r}" y1="${y(s)}" y2="${y(s)}"/><text x="${m.l - 6}" y="${y(s) + 4}" text-anchor="end">${fmtScore(s)}</text>`;
-  for (let mv = 0; mv <= maxMv; mv++) g += `<text x="${x(mv)}" y="${H - 10}" text-anchor="middle">${mv}${mv === maxMv && maxMv < 16 ? "+" : ""}</text>`;
-  g += `<text x="${(m.l + W - m.r) / 2}" y="${H + 4}" text-anchor="middle">Mana value</text>`;
-  // band for same MV
-  g += `<rect x="${x(sel.cr.cmc) - 11}" y="${m.t}" width="22" height="${H - m.t - m.b}" fill="#338ced" opacity="0.08" rx="4"/>`;
+  for (let mv = 0; mv <= maxMv; mv++) g += `<text x="${x(mv)}" y="${H - 16}" text-anchor="middle">${mv}${mv === maxMv ? "+" : ""}</text>`;
+  g += `<text x="${(m.l + W - m.r) / 2}" y="${H}" text-anchor="middle">Mana value</text>`;
+  g += `<rect x="${x(sel.cr.cmc) - jw - 5}" y="${m.t}" width="${2 * jw + 10}" height="${H - m.t - m.b}" fill="#338ced" opacity="0.08" rx="4"/>`;
   const order = [...pts].sort((a, b) => (a === sel) - (b === sel) || (a.cr.cmc === sel.cr.cmc) - (b.cr.cmc === sel.cr.cmc));
   for (const r of order) {
     const isSel = r === sel, same = r.cr.cmc === sel.cr.cmc;
     const cx = x(r.cr.cmc) + (isSel ? 0 : jitter(r.cr.name)), cy = y(metricOf(r, k));
     const fill = isSel ? "var(--sel)" : same ? "var(--same)" : "var(--other)";
-    const tip = `${r.cr.front} · MV ${r.cr.cmc} · ${r.cr.power}/${r.cr.toughness} · ${METRIC_LABEL[k].toLowerCase()} ${fmtScore(metricOf(r, k))}`;
-    g += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${isSel ? 7 : 4.5}" fill="${fill}" stroke="var(--panel)" stroke-width="2" data-tip="${esc(tip)}" data-card="${esc(r.cr.name)}" style="cursor:pointer"/>`;
+    g += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${isSel ? 7 : 4.5}" fill="${fill}" stroke="var(--panel)" stroke-width="2" data-tip="${esc(`${r.cr.front} · MV ${r.cr.cmc} · ${r.cr.power}/${r.cr.toughness} · ${METRIC_LABEL[k]} ${fmtScore(metricOf(r, k))}`)}" data-card="${esc(r.cr.name)}" style="cursor:pointer"/>`;
   }
-  if (metricOf(sel, k) != null) g += `<text x="${x(sel.cr.cmc) + 10}" y="${y(metricOf(sel, k)) - 10}" style="fill:var(--text)">${esc(sel.cr.front)}</text>`;
-  return `<svg viewBox="0 0 ${W} ${H + 8}" role="img" aria-label="Scatter of combat score by mana value">${g}</svg>
-    <div class="small muted">${{ score: "Head-on: share of creatures it kills minus share it dies to, one-on-one.", attack: "Attacking: share of blockers that can't block it, plus share it kills when blocked, minus share that kill it.", block: "Blocking: share of attackers it kills when blocking, minus share that kill it, minus share it can't block." }[k]} Range −100 to +100.</div>`;
+  if (metricOf(sel, k) != null) {
+    const right = x(sel.cr.cmc) < W * 0.6;
+    g += `<text class="hi" x="${x(sel.cr.cmc) + (right ? 11 : -11)}" y="${y(metricOf(sel, k)) + 4}" text-anchor="${right ? "start" : "end"}">${esc(sel.cr.front)}</text>`;
+  }
+  return `<svg viewBox="0 0 ${W} ${H + 4}" width="${W}" role="img" aria-label="Scatter of combat score by mana value">${g}</svg>
+    <div class="legend"><span><i style="background:var(--sel)"></i>${esc(sel.cr.front)}</span><span><i style="background:var(--same)"></i>Same mana value</span><span><i style="background:var(--other)"></i>Others</span></div>
+    ${howto(`One dot per creature; click one to open it. ${{ score: "Head-on: share of creatures it kills minus share that kill it, one-on-one.", attack: "Attacking: share of blockers that can't block it, plus share it kills when blocked, minus share that kill it.", block: "Blocking: share of attackers it kills, minus share that kill it, minus share it can't block." }[k]} Scores run from −100 to +100. Expensive creatures score higher almost by default; compare within the blue column.`)}`;
 }
 
 const SEG_LABEL = { noBlockA: "Can't be blocked by it", noBlockB: "Can't block it", win: "Wins", trade: "Trades", stall: "Bounces", lose: "Loses" };
@@ -478,40 +522,38 @@ const SEG_LABEL = { noBlockA: "Can't be blocked by it", noBlockB: "Can't block i
 const tradeDown = (r) => (r.combatOk && r.cheaperPool ? r.diesToCheaper.length / r.cheaperPool : null);
 const tradeUp = (r) => (r.combatOk && r.pricierPool ? r.killsPricier.length / r.pricierPool : null);
 const median = (xs) => { const a = [...xs].sort((p, q) => p - q), n = a.length; return n ? (n % 2 ? a[(n - 1) / 2] : (a[n / 2 - 1] + a[n / 2]) / 2) : null; };
-// Quadrant scatter shared by the trades chart and the removal chart. One dot per creature; x: left is better,
-// y: up is better. The mana value filter only hides dots: every creature's numbers are still against the whole set,
-// and the median lines stay at whole-set medians. spec = { id, label, getX, getY, xLabel, yLabel, tl, br, tip, line, missing, foot }
 function mvOptions(id) {
   const mvs = [...new Set(state.analysis.results.map((r) => r.cr.cmc))].sort((a, b) => a - b);
   const cur = state.chartMv[id];
   if (cur !== "all" && !mvs.includes(Number(cur))) state.chartMv[id] = "all";
-  return `<option value="all">All mana values</option>` + mvs.map((v) => `<option value="${v}" ${String(v) === String(state.chartMv[id]) ? "selected" : ""}>Mana value ${v}</option>`).join("");
+  return `<option value="all">All MVs</option>` + mvs.map((v) => `<option value="${v}" ${String(v) === String(state.chartMv[id]) ? "selected" : ""}>MV ${v}</option>`).join("");
 }
-function mvPicker(id) { return `<select class="field small" data-chartmv="${id}" style="margin-left:8px" aria-label="Mana value to show">${mvOptions(id)}</select>`; }
+function mvPicker(id) { return `<select class="field small" data-chartmv="${id}" aria-label="Mana value to show">${mvOptions(id)}</select>`; }
+
+// Quadrant scatter. The mana value filter only hides dots: every creature's numbers are still against the
+// whole set, and the median lines stay at whole-set medians.
 function quadChart(sel, spec) {
   const all = state.analysis.results.filter(spec.include || (() => true));
   const pts = all.filter((r) => spec.getX(r) != null && spec.getY(r) != null);
   const left = all.length - pts.length;
   const mvFilter = state.chartMv[spec.id] === "all" ? null : Number(state.chartMv[spec.id]);
   const shown = mvFilter == null ? pts : pts.filter((r) => r.cr.cmc === mvFilter);
-  const W = 520, H = 320, m = { l: 62, r: 12, t: 26, b: 34 };
+  const W = CW, H = clamp(Math.round(W * 0.66), 240, 340), m = { l: 60, r: 12, t: 22, b: 36 };
   const x = (v) => m.l + v * (W - m.l - m.r);
   const y = (v) => m.t + (1 - v) * (H - m.t - m.b);
   let g = "";
   for (const v of [0, 0.25, 0.5, 0.75, 1]) {
     g += `<line class="axis" x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}"/><text x="${m.l - 6}" y="${y(v) + 4}" text-anchor="end">${v * 100}%</text>`;
-    g += `<text x="${x(v)}" y="${H - 16}" text-anchor="middle">${v * 100}%</text>`;
+    g += `<text x="${x(v)}" y="${H - 18}" text-anchor="middle">${v * 100}%</text>`;
   }
   g += `<text x="${(m.l + W - m.r) / 2}" y="${H}" text-anchor="middle">${esc(spec.xLabel)}</text>`;
-  g += `<text transform="translate(14 ${(m.t + H - m.b) / 2}) rotate(-90)" text-anchor="middle">${esc(spec.yLabel)}</text>`;
+  g += `<text transform="translate(12 ${(m.t + H - m.b) / 2}) rotate(-90)" text-anchor="middle">${esc(spec.yLabel)}</text>`;
   const mx = median(pts.map(spec.getX)), my = median(pts.map(spec.getY));
   if (mx != null) {
-    g += `<line x1="${x(mx)}" x2="${x(mx)}" y1="${m.t}" y2="${H - m.b}" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="6 4"/>`;
-    g += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(my)}" y2="${y(my)}" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="6 4"/>`;
-    // Vertical median's label above the plot; horizontal median's label at its left end
-    g += `<text x="${x(mx)}" y="${m.t - 8}" text-anchor="${mx > 0.85 ? "end" : mx < 0.15 ? "start" : "middle"}">set median ${pct(mx)}</text><text x="${m.l + 4}" y="${y(my) - 5}">set median ${pct(my)}</text>`;
-    g += `<text x="${W - m.r - 6}" y="${m.t + 12}" text-anchor="end" style="fill:var(--text)">↖ ${esc(spec.tl)}</text>`;
-    g += `<text x="${W - m.r - 6}" y="${H - m.b - 6}" text-anchor="end" style="fill:var(--text)">${esc(spec.br)} ↘</text>`;
+    g += `<line x1="${x(mx)}" x2="${x(mx)}" y1="${m.t}" y2="${H - m.b}" stroke="var(--muted)" stroke-width="1.2" stroke-dasharray="5 4"/>`;
+    g += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(my)}" y2="${y(my)}" stroke="var(--muted)" stroke-width="1.2" stroke-dasharray="5 4"/>`;
+    g += `<text x="${x(mx)}" y="${m.t - 8}" text-anchor="${mx > 0.85 ? "end" : mx < 0.15 ? "start" : "middle"}">median ${pct(mx)}</text>`;
+    g += `<text class="hi" x="${W - m.r - 2}" y="${y(my) - 5}" text-anchor="end" style="fill:var(--muted)">median ${pct(my)}</text>`;
   }
   const order = [...shown].sort((a, b) => (a === sel) - (b === sel) || (a.cr.cmc === sel.cr.cmc) - (b.cr.cmc === sel.cr.cmc));
   for (const r of order) {
@@ -522,102 +564,92 @@ function quadChart(sel, spec) {
   if (mvFilter != null) {
     const stacks = new Map();
     for (const r of shown) { const key = `${spec.getX(r).toFixed(4)},${spec.getY(r).toFixed(4)}`; stacks.set(key, (stacks.get(key) || []).concat(r)); }
-    for (const list of stacks.values()) {
-      if (list.length < 2) continue;
-      g += `<text x="${x(spec.getX(list[0])) + 8}" y="${y(spec.getY(list[0])) + 4}" data-tip="${esc(list.map((o) => o.cr.front).join(", "))}">×${list.length}</text>`;
-    }
+    for (const list of stacks.values()) if (list.length > 1)
+      g += `<text class="hi" x="${x(spec.getX(list[0])) + 8}" y="${y(spec.getY(list[0])) + 4}" style="fill:var(--muted)" data-tip="${esc(list.map((o) => o.cr.front).join(", "))}">×${list.length}</text>`;
   }
   const on = shown.includes(sel);
-  if (on) g += `<text x="${x(spec.getX(sel)) + 10}" y="${y(spec.getY(sel)) - 10}" style="fill:var(--text)">${esc(sel.cr.front)}</text>`;
-  const showing = mvFilter != null ? `Showing ${shown.length} creatures with mana value ${mvFilter}. ` : "";
-  const note = !pts.includes(sel) ? spec.missing(sel)
-    : !on ? `${showing}${esc(sel.cr.front)} (mana value ${sel.cr.cmc}) is hidden by the filter: ${spec.line(sel)}.`
-    : `${showing}${esc(sel.cr.front)}: ${spec.line(sel)}.`;
-  return `<svg viewBox="0 0 ${W} ${H + 6}" role="img" aria-label="${esc(spec.label)}">${g}</svg>
-    <div class="legend" style="margin-top:6px"><span><i style="background:var(--sel)"></i>${esc(sel.cr.front)}</span><span><i style="background:var(--same)"></i>Same mana value</span><span><i style="background:var(--other)"></i>Other creatures</span><span>Dashed: whole-set medians</span></div>
-    <div class="small" style="margin-top:6px">${note}</div>
-    <div class="small muted" style="margin-top:4px">${spec.foot(left)}</div>`;
+  if (on) {
+    const sx = x(spec.getX(sel)), right = sx < W * 0.6;
+    g += `<text class="hi" x="${sx + (right ? 11 : -11)}" y="${y(spec.getY(sel)) + 4}" text-anchor="${right ? "start" : "end"}">${esc(sel.cr.front)}</text>`;
+  }
+  const take = !pts.includes(sel) ? spec.missing(sel)
+    : `${spec.line(sel)}${!on ? ` (MV ${sel.cr.cmc}, hidden by the filter)` : ""}.`;
+  return `<svg viewBox="0 0 ${W} ${H + 4}" width="${W}" role="img" aria-label="${esc(spec.label)}">${g}</svg>
+    <div class="legend"><span><i style="background:var(--sel)"></i>${esc(sel.cr.front)}</span><span><i style="background:var(--same)"></i>Same mana value</span><span><i style="background:var(--other)"></i>Others</span><span>dashed = set median</span></div>
+    <div class="take">${take}</div>
+    ${howto(spec.foot(left))}`;
 }
 
 function tradeChart(sel) {
   return quadChart(sel, {
     id: "trade", label: "Trades up against trades down", include: (r) => r.combatOk, getX: tradeDown, getY: tradeUp,
-    xLabel: "Trades down: share of cheaper creatures that kill it (← better)", yLabel: "Trades up: pricier creatures it kills (better ↑)",
-    tl: "Trades up, rarely down", br: "Trades down, rarely up",
-    tip: (r) => `${r.cr.front} · MV ${r.cr.cmc} · ${r.cr.power}/${r.cr.toughness} · dies to ${r.diesToCheaper.length} of ${r.cheaperPool} cheaper (${pct(tradeDown(r))}) · kills ${r.killsPricier.length} of ${r.pricierPool} pricier (${pct(tradeUp(r))})`,
-    line: (r) => `dies to ${r.diesToCheaper.length} of ${r.cheaperPool} cheaper creatures (${pct(tradeDown(r))}), kills ${r.killsPricier.length} of ${r.pricierPool} pricier creatures (${pct(tradeUp(r))})`,
-    missing: (r) => !r.combatOk ? `${esc(r.cr.front)} has variable power or toughness, so it isn't plotted.`
-      : `${esc(r.cr.front)} isn't plotted: there are no ${r.cheaperPool ? "pricier" : "cheaper"} creatures in the set to compare it with.`,
-    foot: (left) => `Head-on combat, one creature against one. Each creature is compared against every other creature in the set, whichever mana value is shown. Shares rather than counts, because a cheap creature has few cheaper creatures to die to and an expensive one has few pricier creatures to kill.${left ? ` ${left} creature${left > 1 ? "s" : ""} at the lowest or highest mana value ${left > 1 ? "aren't" : "isn't"} plotted (nothing cheaper or pricier to compare).` : ""}`,
+    xLabel: "Cheaper creatures that kill it (← better)", yLabel: "Pricier creatures it kills (better →)",
+    tip: (r) => `${r.cr.front} · MV ${r.cr.cmc} · ${r.cr.power}/${r.cr.toughness} · killed by ${r.diesToCheaper.length}/${r.cheaperPool} cheaper · kills ${r.killsPricier.length}/${r.pricierPool} pricier`,
+    line: (r) => `Killed by ${pct(tradeDown(r))} of cheaper creatures, kills ${pct(tradeUp(r))} of pricier ones`,
+    missing: (r) => !r.combatOk ? `Variable power or toughness, so it isn't plotted.` : `Not plotted: no ${r.cheaperPool ? "pricier" : "cheaper"} creatures to compare with.`,
+    foot: (left) => `One dot per creature; click one to open it. Top left is best: it kills creatures that cost more and rarely dies to ones that cost less. Shares, not counts, so a creature's own mana value doesn't decide its spot. Head-on combat against every creature in the set, whichever mana value is shown.${left ? ` ${left} creature${left > 1 ? "s" : ""} at the lowest or highest mana value ${left > 1 ? "aren't" : "isn't"} plotted.` : ""}`,
   });
 }
 
-// Removal histogram: share of the set's counted removal effects that kill each creature (plain count share,
-// e.g. 26 of 39), in 10% bins. The mana value filter only limits which creatures are counted in the bars.
-// Histogram metric: every removal effect that kills it, or only those that do it for less mana than its MV
+// Removal histogram: share of the set's counted removal effects that kill each creature, in 10% bins.
+// The mana value filter only limits which creatures are counted in the bars.
 const remCount = (r) => (state.remMetric === "cheaper" ? r.removal.tempo.cheaper : r.removal.hits.length);
 const remShare = (r) => (r.removal.pool ? remCount(r) / r.removal.pool : null);
 function removalHistogram(sel) {
   const pool = sel.removal.pool;
-  if (!pool) return `<p class="muted">No counted removal in this set.</p>`;
   const mvFilter = state.chartMv.removal === "all" ? null : Number(state.chartMv.removal);
-  const cheap = state.remMetric === "cheaper", what = cheap ? "kill it for less mana than its mana value" : "kill it";
+  const cheap = state.remMetric === "cheaper";
   const shown = state.analysis.results.filter((r) => mvFilter == null || r.cr.cmc === mvFilter);
   const nb = 10, bin = (v) => Math.min(nb - 1, Math.floor(v * nb));
   const bins = Array.from({ length: nb }, () => []);
   for (const r of shown) bins[bin(remShare(r))].push(r);
-  const W = 520, H = 250, m = { l: 40, r: 12, t: 26, b: 40 };
+  const W = CW, H = clamp(Math.round(W * 0.52), 210, 270), m = { l: 40, r: 12, t: 26, b: 38 };
   const maxN = Math.max(1, ...bins.map((b) => b.length));
   const step = maxN > 40 ? 20 : maxN > 20 ? 10 : maxN > 8 ? 5 : maxN > 4 ? 2 : 1;
-  const top = Math.ceil(maxN / step) * step;
+  const top = Math.ceil((maxN * 1.15) / step) * step; // headroom so bar counts clear the marker label
   const bw = (W - m.l - m.r) / nb;
   const x = (v) => m.l + v * (W - m.l - m.r);
   const y = (n) => H - m.b - (n / top) * (H - m.t - m.b);
   let g = "";
   for (let n = 0; n <= top; n += step) g += `<line class="axis" x1="${m.l}" x2="${W - m.r}" y1="${y(n)}" y2="${y(n)}"/><text x="${m.l - 6}" y="${y(n) + 4}" text-anchor="end">${n}</text>`;
   for (let i = 0; i <= nb; i += 2) g += `<text x="${x(i / nb)}" y="${H - m.b + 16}" text-anchor="middle">${i * 10}%</text>`;
-  g += `<text x="${(m.l + W - m.r) / 2}" y="${H - 6}" text-anchor="middle">Share of the set's ${pool} removal effects that kill it${cheap ? " for less mana than it costs" : ""} (← more resilient)</text>`;
-  g += `<text transform="translate(12 ${(m.t + H - m.b) / 2}) rotate(-90)" text-anchor="middle">Creatures</text>`;
+  g += `<text x="${(m.l + W - m.r) / 2}" y="${H}" text-anchor="middle">${cheap ? "Cheaper removal" : "Removal"} that kills it, share of ${pool} (← better)</text>`;
+  g += `<text transform="translate(11 ${(m.t + H - m.b) / 2}) rotate(-90)" text-anchor="middle">Creatures</text>`;
   const selBin = bin(remShare(sel)), selShown = shown.includes(sel);
   const sx = x(remShare(sel));
   bins.forEach((list, i) => {
     if (!list.length) return;
     const names = list.slice().sort((a, b) => remShare(a) - remShare(b)).map((r) => `${r.cr.front} (${remCount(r)})`);
     const tip = `${i * 10}–${i === nb - 1 ? 100 : i * 10 + 10}%: ${list.length} creature${list.length > 1 ? "s" : ""}. ${names.slice(0, 12).join(", ")}${names.length > 12 ? `, and ${names.length - 12} more` : ""}`;
-    const fill = i === selBin && selShown ? "var(--sel)" : "var(--same)";
-    g += barPath(x(i / nb) + 1, y(list.length), bw - 2, y(0) - y(list.length), fill, tip);
-    // Keep the count clear of the marker line when the line crosses this bar's label
+    g += barPath(x(i / nb) + 1, y(list.length), bw - 2, y(0) - y(list.length), i === selBin && selShown ? "var(--sel)" : "var(--same)", tip);
     let lx = x(i / nb) + bw / 2;
     if (Math.abs(lx - sx) < 12) lx = sx + (sx <= lx ? 12 : -12);
     g += `<text x="${lx}" y="${y(list.length) - 4}" text-anchor="middle" style="fill:var(--text)">${list.length}</text>`;
   });
-  // Marker at the selected card's exact value (shown even when its mana value is filtered out)
   g += `<line x1="${sx}" x2="${sx}" y1="${m.t - 4}" y2="${H - m.b}" stroke="var(--sel)" stroke-width="2"/>`;
-  g += `<text x="${sx}" y="${m.t - 10}" text-anchor="${remShare(sel) > 0.8 ? "end" : remShare(sel) < 0.2 ? "start" : "middle"}" style="fill:var(--text)">${esc(sel.cr.front)}: ${remCount(sel)} of ${pool} (${pct(remShare(sel))})</text>`;
-  const below = shown.filter((r) => remShare(r) < remShare(sel)).length, same = shown.filter((r) => r !== sel && remShare(r) === remShare(sel)).length;
-  const scope = mvFilter == null ? "creatures in the set" : `creatures with mana value ${mvFilter}`;
-  const others = shown.filter((r) => r !== sel).length;
-  const note = `${esc(sel.cr.front)}: ${remCount(sel)} of ${pool} removal effects ${what} (${pct(remShare(sel))}). `
-    + `${below} of ${others} other ${scope} are killed by fewer${same ? `, ${same} by the same number` : ""}.`
-    + (mvFilter != null && !selShown ? ` (Its own mana value is ${sel.cr.cmc}, so it isn't in these bars; the line marks its value.)` : "");
-  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Removal histogram">${g}</svg>
-    <div class="legend" style="margin-top:6px"><span><i class="sq" style="background:var(--sel)"></i>Bin with ${esc(sel.cr.front)}</span><span><i class="sq" style="background:var(--same)"></i>Other bins</span><span>Line: its exact value</span></div>
-    <div class="small" style="margin-top:6px">${note}</div>
-    <div class="small muted" style="margin-top:4px">Each creature is checked against every counted removal effect in the set, whichever mana value is shown. "For less mana" compares the mana spent to kill it (X and ward included) with its own mana value. Plain count, not weighted by rarity (the "Removal that answers it" tile also shows the weighted figure). Uses the removal options on the Method &amp; options tab; fight, bite, edict and bounce effects aren't counted.</div>`;
+  g += `<text class="hi" x="${sx}" y="${m.t - 10}" text-anchor="${remShare(sel) > 0.75 ? "end" : remShare(sel) < 0.25 ? "start" : "middle"}">${esc(sel.cr.front)}: ${remCount(sel)}/${pool}</text>`;
+  const below = shown.filter((r) => remShare(r) < remShare(sel)).length, others = shown.filter((r) => r !== sel).length;
+  const take = `${below} of ${others} other ${mvFilter == null ? "creatures" : `MV ${mvFilter} creatures`} are killed by less ${cheap ? "cheaper " : ""}removal.`
+    + (mvFilter != null && !selShown ? ` (${esc(sel.cr.front)} is MV ${sel.cr.cmc}; the line marks its value.)` : "");
+  return `<svg viewBox="0 0 ${W} ${H + 4}" width="${W}" role="img" aria-label="Removal histogram">${g}</svg>
+    <div class="legend"><span><i class="sq" style="background:var(--sel)"></i>Its bar</span><span><i class="sq" style="background:var(--same)"></i>Other creatures</span><span>line = its exact value</span></div>
+    <div class="take">${take}</div>
+    ${howto(`Each creature is placed by the share of the set's counted removal that kills it; left is more resilient. "Cheaper removal" counts only removal that kills it for less mana than its own mana value (X and ward included). Every creature is tested against all of the set's removal, whichever mana value is shown. Not weighted by rarity. Fight, bite, edict and bounce aren't counted.`)}`;
 }
 
 function outcomeBars(r) {
   if (!r.combatOk) return `<p class="muted">Not computed (variable power/toughness).</p>`;
   const rows = [
-    ["Head-on, all", r.all, null], [`Head-on, MV ${r.cr.cmc}`, r.same, null],
-    ["Attacking, all", r.attack, "noBlockA"], [`Attacking, MV ${r.cr.cmc}`, r.attackSame, "noBlockA"],
-    ["Blocking, all", r.block, "noBlockB"], [`Blocking, MV ${r.cr.cmc}`, r.blockSame, "noBlockB"],
+    ["Head-on", r.all, null], [`  at MV ${r.cr.cmc}`, r.same, null],
+    ["Attacking", r.attack, "noBlockA"], [`  at MV ${r.cr.cmc}`, r.attackSame, "noBlockA"],
+    ["Blocking", r.block, "noBlockB"], [`  at MV ${r.cr.cmc}`, r.blockSame, "noBlockB"],
   ];
-  const W = 520, rowH = 30, lab = 120, barW = W - lab - 10;
+  const W = FW, rowH = 28, lab = 96, barW = W - lab - 4;
   let g = "";
   rows.forEach(([name, c, nb], i) => {
     const y0 = i * rowH + 6 + (i >= 2 ? 8 : 0) + (i >= 4 ? 8 : 0);
-    g += `<text x="0" y="${y0 + 15}" style="fill:var(--text)">${esc(name)}</text>`;
+    const sub = name.startsWith("  ");
+    g += `<text x="${sub ? 12 : 0}" y="${y0 + 15}" style="fill:${sub ? "var(--muted)" : "var(--text)"}">${esc(name.trim())}</text>`;
     if (!c || c.unable) { g += `<text x="${lab}" y="${y0 + 15}">${c && c.unable ? "can't attack (defender)" : "n/a"}</text>`; return; }
     if (!c.n) { g += `<text x="${lab}" y="${y0 + 15}">no other creatures</text>`; return; }
     let x0 = lab;
@@ -626,12 +658,12 @@ function outcomeBars(r) {
       const w = ((c[k] || 0) / c.n) * barW;
       if (w <= 0) continue;
       const label = k === "noBlock" ? SEG_LABEL[nb] : SEG_LABEL[k];
-      g += `<rect x="${x0.toFixed(1)}" y="${y0}" width="${Math.max(0, w - 2).toFixed(1)}" height="20" rx="3" fill="var(--${k})" data-tip="${esc(`${name}: ${label} ${c[k]} of ${c.n} (${pct(c[k] / c.n)})`)}"/>`;
-      if (w > 34) g += `<text x="${(x0 + w / 2 - 1).toFixed(1)}" y="${y0 + 14}" text-anchor="middle" style="fill:#0e1013;font-weight:600">${Math.round((c[k] / c.n) * 100)}%</text>`;
+      g += `<rect x="${x0.toFixed(1)}" y="${y0}" width="${Math.max(0, w - 2).toFixed(1)}" height="20" rx="4" fill="var(--${k})" data-tip="${esc(`${name}: ${label} ${c[k]} of ${c.n} (${pct(c[k] / c.n)})`)}"/>`;
+      if (w > 36) g += `<text class="in" x="${(x0 + w / 2 - 1).toFixed(1)}" y="${y0 + 14}" text-anchor="middle">${Math.round((c[k] / c.n) * 100)}%</text>`;
       x0 += w;
     }
   });
-  return `<svg viewBox="0 0 ${W} ${rows.length * rowH + 24}" role="img" aria-label="Combat outcome shares">${g}</svg>`;
+  return `<svg viewBox="0 0 ${W} ${rows.length * rowH + 20}" width="${W}" role="img" aria-label="Combat outcome shares">${g}</svg>`;
 }
 
 const TEMPO_VAR = { cheaper: "lose", same: "trade", pricier: "win" };
@@ -653,14 +685,14 @@ function removalLadder(r) {
       t[tk(hitCost.get(x))]++; tempoByCost.set(b, t);
     }
   }
-  const W = 520, H = 170, m = { l: 26, r: 8, t: 16, b: 24 };
+  const W = CW, H = 180, m = { l: 8, r: 8, t: 18, b: 24 };
   const max = Math.max(1, ...allByCost.values());
   const bw = (W - m.l - m.r) / 8;
   const yv = (v) => H - m.b - (v / max) * (H - m.t - m.b);
   let g = `<line class="axis" x1="${m.l}" x2="${W - m.r}" y1="${H - m.b}" y2="${H - m.b}"/>`;
   for (let c = 0; c <= 7; c++) {
     const all = allByCost.get(c) || 0, hit = hitsByCost.get(c) || 0;
-    const cx = m.l + c * bw + bw / 2, w = Math.min(24, bw - 8);
+    const cx = m.l + c * bw + bw / 2, w = Math.min(30, bw - 10);
     const lbl = c === 7 ? "7+" : String(c);
     const own = c === Math.min(7, r.cr.cmc);
     g += `<text x="${cx}" y="${H - 8}" text-anchor="middle"${own ? ` style="fill:var(--sel);font-weight:700"` : ""}>${lbl}</text>`;
@@ -678,12 +710,11 @@ function removalLadder(r) {
           base += t[k];
         });
       }
-      g += `<text x="${cx}" y="${yv(all) - 4}" text-anchor="middle" style="fill:var(--text)">${hit}/${all}</text>`;
+      g += `<text x="${cx}" y="${yv(all) - 5}" text-anchor="middle" style="fill:var(--text)">${hit}/${all}</text>`;
     }
   }
-  // Dashed line at this creature's mana value
-  g += `<text x="${(m.l + W - m.r) / 2}" y="${H + 8}" text-anchor="middle">Mana to answer it (X and ward included; orange = its own MV); misses sit at base cost</text>`;
-  return `<svg viewBox="0 0 ${W} ${H + 12}" role="img" aria-label="Removal by cost">${g}</svg>`;
+  g += `<text x="${(m.l + W - m.r) / 2}" y="${H + 12}" text-anchor="middle">Mana spent to kill it</text>`;
+  return `<svg viewBox="0 0 ${W} ${H + 16}" width="${W}" role="img" aria-label="Removal by cost">${g}</svg>`;
 }
 // Column with 4px rounded top, square base
 function barPath(x, y, w, h, fill, tip) {
@@ -693,16 +724,11 @@ function barPath(x, y, w, h, fill, tip) {
   return `<path d="${d}" fill="${fill}" data-tip="${esc(tip)}"/>`;
 }
 
-function evasionText(r) {
+function evasionTip(r) {
   const cr = r.cr, e = r.evasion;
-  if (!r.combatOk) return "Not computed.";
-  const lines = [];
-  lines.push(`<b>${e.blockers}</b> of ${e.pool} other creatures can block it alone${cr.kw.menace ? " (menace: needs two blockers, so none alone)" : ""}${cr.kw.flying ? " (flying: only flyers and reach)" : ""}.`);
-  if (e.blockers) lines.push(`Of those blockers, <b>${e.badBlocks}</b> kill it and <b>${e.goodBlocks}</b> die without killing it.`);
-  const canBlockFlyers = cr.kw.flying || cr.kw.reach;
+  const why = cr.kw.menace ? " Menace isn't modeled." : cr.kw.flying ? " Flying: only flyers and reach." : "";
   const flyers = r.vs.filter((v) => v.other.kw.flying).length;
-  lines.push(canBlockFlyers ? `It can block the set's ${flyers} other flyers.` : `It can't block the set's ${flyers} other flyers.`);
-  return lines.join(" ");
+  return `${e.blockers} of ${e.pool} creatures can block it alone.${why}${e.blockers ? ` Of those, ${e.badBlocks} kill it and ${e.goodBlocks} die without killing it.` : ""} It ${cr.kw.flying || cr.kw.reach ? "can" : "can't"} block the set's ${flyers} other flyers.`;
 }
 
 function matchList(title, list, showOutcome, open) {
@@ -728,23 +754,22 @@ function removalMissTable(r) {
 }
 
 // ------------------------------------------------------------ set table
+const scoreCell = (v) => (v == null ? "–" : `<span class="${v > 0.005 ? "pos" : v < -0.005 ? "neg" : ""}">${fmtScore(v)}</span>`);
 const tableCols = [
   { key: "name", label: "Creature", get: (r) => r.cr.front, fmt: (v) => esc(v), text: true },
   { key: "cmc", label: "MV", get: (r) => r.cr.cmc },
   { key: "pt", label: "P/T", get: (r) => (r.combatOk ? r.cr.power + r.cr.toughness / 100 : null), fmt: (_, r) => `${r.cr.power ?? "*"}/${r.cr.toughness ?? "*"}` },
   { key: "colors", label: "Color", get: (r) => r.cr.colors.join("") || "C", text: true },
   { key: "rarity", label: "Rarity", get: (r) => r.cr.rarity, text: true },
-  { key: "score", label: "Head-on", get: (r) => (r.combatOk ? r.all.score : null), fmt: (v) => fmtScore(v) },
-  { key: "attack", label: "Attacking", get: (r) => metricOf(r, "attack"), fmt: (v, r) => (r.attack && r.attack.unable ? "can't" : fmtScore(v)) },
-  { key: "block", label: "Blocking", get: (r) => metricOf(r, "block"), fmt: (v) => fmtScore(v) },
-  { key: "sameScore", label: "Head-on at MV", get: (r) => (r.combatOk ? r.same.score : null), fmt: (v) => fmtScore(v) },
-  { key: "dc", label: "Dies to cheaper", get: (r) => (r.combatOk ? r.diesToCheaper.length : null), fmt: (v, r) => (v == null ? "–" : `${v}/${r.cheaperPool}`) },
-  { key: "kp", label: "Kills pricier", get: (r) => (r.combatOk ? r.killsPricier.length : null), fmt: (v, r) => (v == null ? "–" : `${v}/${r.pricierPool}`) },
-  { key: "rem", label: "Cheapest removal", get: (r) => (r.removal.cheapest ? r.removal.cheapest.cost : 99), fmt: (v, r) => (r.removal.cheapest ? `${v} · ${esc(r.removal.cheapest.r.card)}` : "none") },
-  { key: "tc", label: "Cheaper removal", get: (r) => r.removal.tempo.cheaper, fmt: (v, r) => `${v}/${r.removal.pool}` },
-  { key: "tp", label: "Pricier removal", get: (r) => r.removal.tempo.pricier, fmt: (v, r) => `${v}/${r.removal.pool}` },
-  { key: "exp", label: "Removal exposure", get: (r) => r.removal.exposureW, fmt: (v) => pct(v) },
-  { key: "gih", label: "GIH WR", get: (r) => r.gih, fmt: (v) => pct(v, 1) },
+  { key: "score", label: "Head-on", get: (r) => (r.combatOk ? r.all.score : null), fmt: scoreCell, tip: "Share of creatures it kills minus share that kill it, one-on-one" },
+  { key: "attack", label: "Attack", get: (r) => metricOf(r, "attack"), fmt: (v, r) => (r.attack && r.attack.unable ? "can't" : scoreCell(v)), tip: "Attacking score (evasion counts)" },
+  { key: "block", label: "Block", get: (r) => metricOf(r, "block"), fmt: scoreCell, tip: "Blocking score" },
+  { key: "dc", label: "Killed by cheaper", get: (r) => (r.combatOk ? r.diesToCheaper.length / Math.max(1, r.cheaperPool) : null), fmt: (v, r) => (v == null ? "–" : `${r.diesToCheaper.length}/${r.cheaperPool}`), tip: "Cheaper creatures that kill it (trades down). Sorted by share." },
+  { key: "kp", label: "Kills pricier", get: (r) => (r.combatOk ? r.killsPricier.length / Math.max(1, r.pricierPool) : null), fmt: (v, r) => (v == null ? "–" : `${r.killsPricier.length}/${r.pricierPool}`), tip: "Pricier creatures it kills (trades up). Sorted by share." },
+  { key: "rem", label: "Cheapest answer", get: (r) => (r.removal.cheapest ? r.removal.cheapest.cost : 99), fmt: (v, r) => (r.removal.cheapest ? `<span title="${esc(r.removal.cheapest.r.card)}">${v}</span>` : "none"), tip: "Mana for the cheapest removal that kills it" },
+  { key: "hits", label: "Removal kills", get: (r) => r.removal.hits.length, fmt: (v, r) => `${v}/${r.removal.pool}`, tip: "Counted removal effects that kill it" },
+  { key: "tc", label: "Cheaper removal", get: (r) => r.removal.tempo.cheaper, fmt: (v, r) => `${v}/${r.removal.pool}`, tip: "Removal that kills it for less mana than its mana value" },
+  { key: "gih", label: "GIH WR", get: (r) => r.gih, fmt: (v) => pct(v, 1), tip: "17lands win rate when drawn" },
 ];
 function renderTable() {
   const { key, dir } = state.tableSort;
@@ -755,8 +780,8 @@ function renderTable() {
     return (col.text ? String(va).localeCompare(String(vb)) : va - vb) * dir;
   });
   const cols = tableCols.filter((c) => c.key !== "gih" || state.ratings);
-  $("#tableView").innerHTML = `<p class="muted small">Uses the color and search filters from the Creatures tab. Click a column to sort, a row to open the creature. "Head-on at MV" is the head-on score against creatures of the same mana value only.</p>
-    <div class="scroll"><table><thead><tr>${cols.map((c) => `<th data-key="${c.key}" class="${c.text ? "" : "n"}" ${c.key === key ? `aria-sort="${dir > 0 ? "ascending" : "descending"}"` : ""}>${c.label}</th>`).join("")}</tr></thead>
+  $("#tableView").innerHTML = `<p class="intro">${rows.length} creatures${rows.length < state.analysis.results.length ? " (search and color filters from the Creature tab apply)" : ""}. Click a header to sort, a row to open it.</p>
+    <div class="scroll"><table><thead><tr>${cols.map((c) => `<th data-key="${c.key}" class="${c.text ? "" : "n"}" ${c.tip ? `title="${esc(c.tip)}"` : ""} ${c.key === key ? `aria-sort="${dir > 0 ? "ascending" : "descending"}"` : ""}>${c.label}</th>`).join("")}</tr></thead>
     <tbody>${rows.map((r) => `<tr class="click" data-card="${esc(r.cr.name)}">${cols.map((c) => { const v = c.get(r); return `<td class="${c.text ? "" : "n"}">${c.fmt ? c.fmt(v, r) : esc(v == null ? "–" : v)}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div>`;
 }
 
@@ -769,41 +794,41 @@ function renderRemoval() {
     const n = counted.has(x) ? creatures.filter((r) => E.removalVs(x, r.cr).kills).length : null;
     return `<tr><td class="n">${x.cost}</td><td>${esc(x.card)}${x.fromOtherFace ? ` <span class="tag">${esc(x.face)}</span>` : ""}</td><td>${esc(x.rarity)}</td><td>${esc(x.colors.join("") || "C")}</td>
       <td>${esc(E.describeRemoval(x))}${!counted.has(x) ? ` <span class="tag">not counted</span>` : ""}</td>
-      <td class="n">${n == null ? "–" : `${n}/${creatures.length}`}</td><td class="oracle">${esc(x.text)}</td></tr>`;
+      <td class="n" title="Creatures in the set it kills">${n == null ? "–" : `${n}/${creatures.length}`}</td><td class="oracle">${esc(x.text)}</td></tr>`;
   }).join("");
   const un = state.prep.unparsed.map((u) => `<tr><td class="n">${u.cmc}</td><td>${esc(u.card)}</td><td class="oracle">${esc(u.text)}</td></tr>`).join("");
   $("#removalView").innerHTML = `
-    <p class="muted small">Every removal effect the parser found. "Not counted" effects (fight, bite, edict, return to hand, conditional, or turned off in Options) are listed but don't count toward "dies to" numbers. "Creatures answered" is how many creatures in the set it removes.</p>
-    <div class="scroll"><table><thead><tr><th class="n">Cost</th><th>Card</th><th>Rarity</th><th>Color</th><th>Parsed as</th><th class="n">Creatures answered</th><th>Text</th></tr></thead><tbody>${rows}</tbody></table></div>
-    <h2>Possible removal the parser did not recognize (${state.prep.unparsed.length})</h2>
-    <p class="muted small">Cards whose text contains removal-like wording but produced no removal effect. Many are correct to skip (they target your own creatures, artifacts, or cards in graveyards). The rest are parser gaps.</p>
-    ${un ? `<div class="scroll"><table><thead><tr><th class="n">MV</th><th>Card</th><th>Text</th></tr></thead><tbody>${un}</tbody></table></div>` : `<p class="muted">None.</p>`}`;
+    <p class="intro">${state.analysis.counted.length} counted removal effects. Rows tagged “not counted” (fight, bite, edict, bounce, conditional, or switched off in How it works) are shown but don't affect any numbers.</p>
+    <div class="scroll"><table><thead><tr><th class="n">Cost</th><th>Card</th><th>Rarity</th><th>Color</th><th>Read as</th><th class="n">Kills</th><th>Text</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <details style="margin-top:14px"><summary>Removal-like text the parser skipped (${state.prep.unparsed.length})</summary>
+    <p class="intro">Many are correct to skip (they hit your own creatures, artifacts, or graveyards). The rest are parser gaps.</p>
+    ${un ? `<div class="scroll"><table><thead><tr><th class="n">MV</th><th>Card</th><th>Text</th></tr></thead><tbody>${un}</tbody></table></div>` : `<p class="muted">None.</p>`}</details>`;
 }
 
 function renderMethod() {
   const o = state.opts;
-  $("#methodView").innerHTML = `
-    <h2 style="margin-top:0">Options</h2>
+  $("#methodView").innerHTML = `<div class="about">
+    <p class="intro" style="margin-top:4px">Every number except the 17lands win rate is worked out from card text: each creature is fought one-on-one against every other creature in the set, and checked against every removal effect in the set.</p>
+    <h2>What counts as removal</h2>
     <div class="panel opts">
-      <label><input type="checkbox" data-opt="includeSweepers" ${o.includeSweepers ? "checked" : ""}> Count sweepers (damage/destroy to all creatures)</label>
-      <label><input type="checkbox" data-opt="includePacify" ${o.includePacify ? "checked" : ""}> Count "can't attack or block" auras</label>
-      <label><input type="checkbox" data-opt="includeSituational" ${o.includeSituational ? "checked" : ""}> Count situational removal (only attacking/blocking/tapped)</label>
+      <label><input type="checkbox" data-opt="includeSweepers" ${o.includeSweepers ? "checked" : ""}> Sweepers (damage or destroy all creatures)</label>
+      <label><input type="checkbox" data-opt="includePacify" ${o.includePacify ? "checked" : ""}> "Can't attack or block" auras</label>
+      <label><input type="checkbox" data-opt="includeSituational" ${o.includeSituational ? "checked" : ""}> Situational removal (only attacking, blocking or tapped creatures)</label>
     </div>
-    <h2>Definitions</h2>
-    <ul class="assume">
-      <li><b>Dies to cheaper creatures</b>: other creatures in the set with lower mana value whose one-on-one combat damage kills this creature (whether or not they also die).</li>
-      <li><b>Kills pricier creatures</b>: other creatures with higher mana value that this creature kills one-on-one (whether or not it also dies). This is the app's reading of "trades up".</li>
-      <li><b>Head-on score</b>: (creatures it kills − creatures that kill it) ÷ creatures compared, ignoring evasion. +100 kills everything and dies to nothing; −100 the reverse.</li>
-      <li><b>Attacking score</b>: this creature attacks into each other creature. (blockers that can't legally block it + blockers it kills − blockers that kill it) ÷ creatures compared. Flying, skulk, "can't be blocked" and "can't be blocked by …" count; menace does not (it assumes the defender has a second creature).</li>
-      <li><b>Blocking score</b>: each other creature attacks into this one. (attackers it kills − attackers that kill it − attackers it can't legally block) ÷ creatures compared. Defenders are left out because they never attack. A creature that can't block scores −100.</li>
-      <li><b>Cheapest removal it dies to</b>: the lowest-cost counted removal effect in the set that removes it, after restrictions, toughness, hexproof, ward and indestructible.</li>
-      <li><b>Removal exposure</b>: share of the set's counted removal effects that answer it, weighted by rarity (common 10, uncommon 3, rare 0.7, mythic 0.15 per card). These weights are an approximation of how often each rarity is opened, not official collation numbers.</li>
-      <li><b>Percentile</b>: share of creatures this one is better than (ties count half), among all creatures with that number, and among creatures with the same mana value.</li>
-      <li><b>17lands GIH WR</b>: win rate in games where the card was drawn or in the opening hand, from 17lands' public data. Shown only with 200+ such games. It is the only number here measured from real games; the rest is computed from card text.</li>
-    </ul>
-    <h2>Assumptions and limits</h2>
+    <h2>The numbers</h2>
+    <dl>
+      <dt>Head-on</dt><dd>Share of creatures it kills minus share that kill it, one-on-one, ignoring evasion. +100 kills everything and dies to nothing.</dd>
+      <dt>Attacking</dt><dd>It attacks into each creature. Blockers that can't legally block it count as wins. Menace is ignored.</dd>
+      <dt>Blocking</dt><dd>Each creature attacks into it. Attackers it can't legally block count as losses. Defenders are left out.</dd>
+      <dt>Trades down / trades up</dt><dd>Cheaper creatures that kill it, and pricier creatures it kills, whether or not it also dies.</dd>
+      <dt>Removal that kills it</dt><dd>Counted removal effects that kill it after restrictions, toughness, hexproof, ward and indestructible. Its rank weights cards by rarity (common 10, uncommon 3, rare 0.7, mythic 0.15), an estimate of how often each is opened.</dd>
+      <dt>Tempo</dt><dd>Mana spent to kill it (X and ward included) compared with its own mana value.</dd>
+      <dt>Top X%</dt><dd>Its rank among all creatures, and among creatures with the same mana value. Ties count half.</dd>
+      <dt>17lands GIH WR</dt><dd>Win rate in games where the card was drawn, from 17lands public data. Shown with 200+ games.</dd>
+    </dl>
+    <h2>Limits</h2>
     <ul class="assume">${E.ASSUMPTIONS.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>
-    <p class="muted small">Sources and credits are at the bottom of the page.</p>`;
+  </div>`;
 }
 
 function renderAll() {
@@ -841,6 +866,7 @@ function selectTab(id) {
   document.querySelectorAll(".tab").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.view === id)));
   document.querySelectorAll(".view").forEach((v) => (v.hidden = v.id !== id));
   if (!state.analysis) return;
+  if (id === "creatureView" && $("#detail").dataset.w !== String($("#detail").clientWidth)) renderDetail();
   if (id === "tableView") { renderTable(); bindChartHover($("#tableView")); }
   if (id === "removalView") renderRemoval();
   if (id === "methodView") renderMethod();
@@ -859,6 +885,14 @@ $("#detail").addEventListener("change", (e) => {
   else if (e.target.id === "scatterMetric") { state.scatterMetric = e.target.value; store.set("scatterMetric", state.scatterMetric); }
   else return;
   const y = window.scrollY; renderDetail(); window.scrollTo(0, y);
+});
+let resizeT;
+window.addEventListener("resize", () => {
+  clearTimeout(resizeT);
+  resizeT = setTimeout(() => {
+    if (!state.selected || $("#creatureView").hidden || $("#detail").dataset.w === String($("#detail").clientWidth)) return;
+    const y = window.scrollY; renderDetail(); window.scrollTo(0, y);
+  }, 150);
 });
 $("#search").addEventListener("input", (e) => { state.search = e.target.value; renderList(); if (!$("#tableView").hidden) renderTable(); });
 $("#sortSel").addEventListener("change", (e) => { state.sort = e.target.value; store.set("sort", state.sort); renderList(); });
