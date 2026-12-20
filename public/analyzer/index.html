@@ -357,6 +357,7 @@ function renderDetail() {
           ${tile("Kills pricier creatures", r.combatOk ? `${r.killsPricier.length}` : "–", r.combatOk ? `of ${r.pricierPool} with higher MV (${pct(r.killsPricier.length / Math.max(1, r.pricierPool))})` : "")}
           ${tile("Cheapest removal it dies to", cheapest ? `${cheapest.cost} mana` : "none", cheapest ? `${esc(cheapest.r.card)}${cheapest.r.rarity !== "common" && rem.cheapestCommon ? ` · cheapest common: ${rem.cheapestCommon.cost} (${esc(rem.cheapestCommon.r.card)})` : ""}` : "no counted removal answers it")}
           ${tile("Removal that answers it", `${rem.hits.length} of ${rem.pool}`, `${pct(rem.exposureW)} weighted by how often each rarity is opened`)}
+          ${tile("Removal tempo: cheaper vs. pricier", rem.hits.length ? `${rem.tempo.cheaper} vs. ${rem.tempo.pricier}` : "–", rem.hits.length ? `of the ${rem.hits.length} that kill it, ${rem.tempo.cheaper} cost less than its MV ${cr.cmc}, ${rem.tempo.pricier} more, ${rem.tempo.same} the same` : "no counted removal answers it")}
           ${tile("Head-on score", r.combatOk ? fmtScore(r.all.score) : "–", r.combatOk ? `kills ${pct(r.all.killPct)} of creatures, dies to ${pct(r.all.diePct)}` : "")}
           ${tile("Attacking score", attackVal(r), r.attack && r.attack.n ? `${pct(r.attack.noBlock / r.attack.n)} can't block it; it gets past or survives ${pct(r.attack.safePct)} of blockers` : "")}
           ${tile("Blocking score", r.block && r.block.n ? fmtScore(r.block.score) : "–", r.block && r.block.n ? `blocks and survives ${pct(r.block.safePct)} of attackers; can't block ${pct(r.block.noBlock / r.block.n)}` : "")}
@@ -386,10 +387,10 @@ function renderDetail() {
         </div>
         <h2>Removal ladder <span class="muted">removal effects in the set that answer it, by mana spent</span></h2>
         <div class="panel">${removalLadder(r)}
-          <div class="legend" style="margin-top:8px"><span><i class="sq" style="background:var(--lose)"></i>Answers it</span><span><i class="sq" style="background:var(--bar-ghost)"></i>Doesn't (restriction, too little damage, hexproof…)</span></div>
+          <div class="legend" style="margin-top:8px"><span><i class="sq" style="background:var(--lose)"></i>Answers it for less mana (tempo loss for its owner)</span><span><i class="sq" style="background:var(--trade)"></i>Same mana</span><span><i class="sq" style="background:var(--win)"></i>More mana (tempo gain for its owner)</span><span><i class="sq" style="background:var(--bar-ghost)"></i>Doesn't answer it (restriction, too little damage, hexproof…)</span></div>
         </div>
         <h2>Removal: how much of it kills each creature <span class="muted">hover a bar to see its creatures</span>
-          ${mvPicker("removal")}</h2>
+          <select class="field small" id="remMetric" style="margin-left:8px" aria-label="Which removal to count"><option value="all" ${state.remMetric !== "cheaper" ? "selected" : ""}>Any removal that kills it</option><option value="cheaper" ${state.remMetric === "cheaper" ? "selected" : ""}>Removal that kills it for less mana</option></select>${mvPicker("removal")}</h2>
         <div class="panel">${removalHistogram(r)}</div>
       </div>
     </div>
@@ -546,11 +547,14 @@ function tradeChart(sel) {
 
 // Removal histogram: share of the set's counted removal effects that kill each creature (plain count share,
 // e.g. 26 of 39), in 10% bins. The mana value filter only limits which creatures are counted in the bars.
-const remShare = (r) => (r.removal.pool ? r.removal.hits.length / r.removal.pool : null);
+// Histogram metric: every removal effect that kills it, or only those that do it for less mana than its MV
+const remCount = (r) => (state.remMetric === "cheaper" ? r.removal.tempo.cheaper : r.removal.hits.length);
+const remShare = (r) => (r.removal.pool ? remCount(r) / r.removal.pool : null);
 function removalHistogram(sel) {
   const pool = sel.removal.pool;
   if (!pool) return `<p class="muted">No counted removal in this set.</p>`;
   const mvFilter = state.chartMv.removal === "all" ? null : Number(state.chartMv.removal);
+  const cheap = state.remMetric === "cheaper", what = cheap ? "kill it for less mana than its mana value" : "kill it";
   const shown = state.analysis.results.filter((r) => mvFilter == null || r.cr.cmc === mvFilter);
   const nb = 10, bin = (v) => Math.min(nb - 1, Math.floor(v * nb));
   const bins = Array.from({ length: nb }, () => []);
@@ -565,13 +569,13 @@ function removalHistogram(sel) {
   let g = "";
   for (let n = 0; n <= top; n += step) g += `<line class="axis" x1="${m.l}" x2="${W - m.r}" y1="${y(n)}" y2="${y(n)}"/><text x="${m.l - 6}" y="${y(n) + 4}" text-anchor="end">${n}</text>`;
   for (let i = 0; i <= nb; i += 2) g += `<text x="${x(i / nb)}" y="${H - m.b + 16}" text-anchor="middle">${i * 10}%</text>`;
-  g += `<text x="${(m.l + W - m.r) / 2}" y="${H - 6}" text-anchor="middle">Share of the set's ${pool} removal effects that kill it (← more resilient)</text>`;
+  g += `<text x="${(m.l + W - m.r) / 2}" y="${H - 6}" text-anchor="middle">Share of the set's ${pool} removal effects that kill it${cheap ? " for less mana than it costs" : ""} (← more resilient)</text>`;
   g += `<text transform="translate(12 ${(m.t + H - m.b) / 2}) rotate(-90)" text-anchor="middle">Creatures</text>`;
   const selBin = bin(remShare(sel)), selShown = shown.includes(sel);
   const sx = x(remShare(sel));
   bins.forEach((list, i) => {
     if (!list.length) return;
-    const names = list.slice().sort((a, b) => remShare(a) - remShare(b)).map((r) => `${r.cr.front} (${r.removal.hits.length})`);
+    const names = list.slice().sort((a, b) => remShare(a) - remShare(b)).map((r) => `${r.cr.front} (${remCount(r)})`);
     const tip = `${i * 10}–${i === nb - 1 ? 100 : i * 10 + 10}%: ${list.length} creature${list.length > 1 ? "s" : ""}. ${names.slice(0, 12).join(", ")}${names.length > 12 ? `, and ${names.length - 12} more` : ""}`;
     const fill = i === selBin && selShown ? "var(--sel)" : "var(--same)";
     g += barPath(x(i / nb) + 1, y(list.length), bw - 2, y(0) - y(list.length), fill, tip);
@@ -582,17 +586,17 @@ function removalHistogram(sel) {
   });
   // Marker at the selected card's exact value (shown even when its mana value is filtered out)
   g += `<line x1="${sx}" x2="${sx}" y1="${m.t - 4}" y2="${H - m.b}" stroke="var(--sel)" stroke-width="2"/>`;
-  g += `<text x="${sx}" y="${m.t - 10}" text-anchor="${remShare(sel) > 0.8 ? "end" : remShare(sel) < 0.2 ? "start" : "middle"}" style="fill:var(--text)">${esc(sel.cr.front)}: ${sel.removal.hits.length} of ${pool} (${pct(remShare(sel))})</text>`;
+  g += `<text x="${sx}" y="${m.t - 10}" text-anchor="${remShare(sel) > 0.8 ? "end" : remShare(sel) < 0.2 ? "start" : "middle"}" style="fill:var(--text)">${esc(sel.cr.front)}: ${remCount(sel)} of ${pool} (${pct(remShare(sel))})</text>`;
   const below = shown.filter((r) => remShare(r) < remShare(sel)).length, same = shown.filter((r) => r !== sel && remShare(r) === remShare(sel)).length;
   const scope = mvFilter == null ? "creatures in the set" : `creatures with mana value ${mvFilter}`;
   const others = shown.filter((r) => r !== sel).length;
-  const note = `${esc(sel.cr.front)}: ${sel.removal.hits.length} of ${pool} removal effects kill it (${pct(remShare(sel))}). `
+  const note = `${esc(sel.cr.front)}: ${remCount(sel)} of ${pool} removal effects ${what} (${pct(remShare(sel))}). `
     + `${below} of ${others} other ${scope} are killed by fewer${same ? `, ${same} by the same number` : ""}.`
     + (mvFilter != null && !selShown ? ` (Its own mana value is ${sel.cr.cmc}, so it isn't in these bars; the line marks its value.)` : "");
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Removal histogram">${g}</svg>
     <div class="legend" style="margin-top:6px"><span><i class="sq" style="background:var(--sel)"></i>Bin with ${esc(sel.cr.front)}</span><span><i class="sq" style="background:var(--same)"></i>Other bins</span><span>Line: its exact value</span></div>
     <div class="small" style="margin-top:6px">${note}</div>
-    <div class="small muted" style="margin-top:4px">Each creature is checked against every counted removal effect in the set, whichever mana value is shown. Plain count, not weighted by rarity (the "Removal that answers it" tile also shows the weighted figure). Uses the removal options on the Method &amp; options tab; fight, bite, edict and bounce effects aren't counted.</div>`;
+    <div class="small muted" style="margin-top:4px">Each creature is checked against every counted removal effect in the set, whichever mana value is shown. "For less mana" compares the mana spent to kill it (X and ward included) with its own mana value. Plain count, not weighted by rarity (the "Removal that answers it" tile also shows the weighted figure). Uses the removal options on the Method &amp; options tab; fight, bite, edict and bounce effects aren't counted.</div>`;
 }
 
 function outcomeBars(r) {
@@ -623,17 +627,24 @@ function outcomeBars(r) {
   return `<svg viewBox="0 0 ${W} ${rows.length * rowH + 24}" role="img" aria-label="Combat outcome shares">${g}</svg>`;
 }
 
+const TEMPO_VAR = { cheaper: "lose", same: "trade", pricier: "win" };
+const TEMPO_LABEL = { cheaper: "for less mana than this creature", same: "for the same mana", pricier: "for more mana than this creature" };
 function removalLadder(r) {
   const counted = state.analysis.counted;
   if (!counted.length) return `<p class="muted">No removal parsed in this set.</p>`;
-  const hitsByCost = new Map(), allByCost = new Map();
+  const hitsByCost = new Map(), allByCost = new Map(), tempoByCost = new Map();
+  const tk = (c) => (c < r.cr.cmc ? "cheaper" : c === r.cr.cmc ? "same" : "pricier");
   const bucket = (c) => Math.min(7, Math.max(0, c));
   // Each effect sits at the mana it takes to answer THIS creature (X and ward included); misses sit at their base cost.
   const hitCost = new Map(r.removal.hits.map((h) => [h.r, h.cost]));
   for (const x of counted) {
     const hit = hitCost.has(x), b = bucket(hit ? hitCost.get(x) : x.cost);
     allByCost.set(b, (allByCost.get(b) || 0) + 1);
-    if (hit) hitsByCost.set(b, (hitsByCost.get(b) || 0) + 1);
+    if (hit) {
+      hitsByCost.set(b, (hitsByCost.get(b) || 0) + 1);
+      const t = tempoByCost.get(b) || { cheaper: 0, same: 0, pricier: 0 };
+      t[tk(hitCost.get(x))]++; tempoByCost.set(b, t);
+    }
   }
   const W = 520, H = 170, m = { l: 26, r: 8, t: 16, b: 24 };
   const max = Math.max(1, ...allByCost.values());
@@ -644,14 +655,27 @@ function removalLadder(r) {
     const all = allByCost.get(c) || 0, hit = hitsByCost.get(c) || 0;
     const cx = m.l + c * bw + bw / 2, w = Math.min(24, bw - 8);
     const lbl = c === 7 ? "7+" : String(c);
-    g += `<text x="${cx}" y="${H - 8}" text-anchor="middle">${lbl}</text>`;
+    const own = c === Math.min(7, r.cr.cmc);
+    g += `<text x="${cx}" y="${H - 8}" text-anchor="middle"${own ? ` style="fill:var(--sel);font-weight:700"` : ""}>${lbl}</text>`;
     if (all) {
       g += barPath(cx - w / 2, yv(all), w, H - m.b - yv(all), "var(--bar-ghost)", `${all} removal effect${all > 1 ? "s" : ""} cost ${lbl}; ${hit} answer it`);
-      if (hit) g += barPath(cx - w / 2, yv(hit), w, H - m.b - yv(hit), "var(--lose)", `${hit} of ${all} at cost ${lbl} answer it`);
+      if (hit) {
+        // Stack hits by tempo, bottom to top: cheaper, same, pricier. Rounded top only on the top segment.
+        const t = tempoByCost.get(c);
+        let base = 0;
+        const segs = ["cheaper", "same", "pricier"].filter((k) => t[k]);
+        segs.forEach((k, j) => {
+          const y0 = yv(base + t[k]), h = yv(base) - y0, tip = `${t[k]} of ${all} at cost ${lbl} answer it, ${TEMPO_LABEL[k]}`;
+          g += j === segs.length - 1 ? barPath(cx - w / 2, y0, w, h, `var(--${TEMPO_VAR[k]})`, tip)
+            : `<rect x="${cx - w / 2}" y="${y0}" width="${w}" height="${Math.max(0, h - 1)}" fill="var(--${TEMPO_VAR[k]})" data-tip="${esc(tip)}"/>`;
+          base += t[k];
+        });
+      }
       g += `<text x="${cx}" y="${yv(all) - 4}" text-anchor="middle" style="fill:var(--text)">${hit}/${all}</text>`;
     }
   }
-  g += `<text x="${(m.l + W - m.r) / 2}" y="${H + 8}" text-anchor="middle">Mana to answer it (X and ward included); misses sit at base cost</text>`;
+  // Dashed line at this creature's mana value
+  g += `<text x="${(m.l + W - m.r) / 2}" y="${H + 8}" text-anchor="middle">Mana to answer it (X and ward included; orange = its own MV); misses sit at base cost</text>`;
   return `<svg viewBox="0 0 ${W} ${H + 12}" role="img" aria-label="Removal by cost">${g}</svg>`;
 }
 // Column with 4px rounded top, square base
@@ -710,6 +734,8 @@ const tableCols = [
   { key: "dc", label: "Dies to cheaper", get: (r) => (r.combatOk ? r.diesToCheaper.length : null), fmt: (v, r) => (v == null ? "–" : `${v}/${r.cheaperPool}`) },
   { key: "kp", label: "Kills pricier", get: (r) => (r.combatOk ? r.killsPricier.length : null), fmt: (v, r) => (v == null ? "–" : `${v}/${r.pricierPool}`) },
   { key: "rem", label: "Cheapest removal", get: (r) => (r.removal.cheapest ? r.removal.cheapest.cost : 99), fmt: (v, r) => (r.removal.cheapest ? `${v} · ${esc(r.removal.cheapest.r.card)}` : "none") },
+  { key: "tc", label: "Cheaper removal", get: (r) => r.removal.tempo.cheaper, fmt: (v, r) => `${v}/${r.removal.pool}` },
+  { key: "tp", label: "Pricier removal", get: (r) => r.removal.tempo.pricier, fmt: (v, r) => `${v}/${r.removal.pool}` },
   { key: "exp", label: "Removal exposure", get: (r) => r.removal.exposureW, fmt: (v) => pct(v) },
   { key: "gih", label: "GIH WR", get: (r) => r.gih, fmt: (v) => pct(v, 1) },
 ];
@@ -822,6 +848,7 @@ document.addEventListener("click", (e) => {
 });
 $("#detail").addEventListener("change", (e) => {
   if (e.target.dataset.chartmv) state.chartMv[e.target.dataset.chartmv] = e.target.value;
+  else if (e.target.id === "remMetric") state.remMetric = e.target.value;
   else if (e.target.id === "scatterMetric") { state.scatterMetric = e.target.value; store.set("scatterMetric", state.scatterMetric); }
   else return;
   const y = window.scrollY; renderDetail(); window.scrollTo(0, y);

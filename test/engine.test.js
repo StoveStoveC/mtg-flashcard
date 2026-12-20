@@ -149,3 +149,18 @@ test("keywords count only on keyword lines, not in granted or conditional text",
   const lined = cr("Lined", { cost: "{3}", p: "3", t: "3", text: "Flying, hexproof\nWard—Pay 3 life." });
   assert.equal(lined.kw.flying, true); assert.equal(lined.kw.hexproof, true); assert.ok(lined.ward);
 });
+
+test("removal tempo: answers cheaper, equal to and pricier than the creature's mana value", () => {
+  const cards = [
+    card("Three Drop", { cost: "{2}{G}", p: "2", t: "2", colors: ["G"] }),
+    card("Warded Three", { cost: "{2}{G}", p: "2", t: "2", text: "Ward {2}", keywords: ["Ward"], colors: ["G"] }),
+    card("Shock", { cost: "{R}", type: "Instant", text: "Shock deals 2 damage to any target.", colors: ["R"] }),
+    card("Murder", { cost: "{1}{B}{B}", type: "Instant", text: "Destroy target creature.", colors: ["B"] }),
+    card("Doom", { cost: "{3}{B}{B}", type: "Sorcery", text: "Destroy target creature.", colors: ["B"] }),
+  ];
+  const a = E.analyzeSet(E.prepareSet(cards));
+  const get = (n) => a.results.find((r) => r.cr.name === n).removal.tempo;
+  assert.deepEqual(get("Three Drop"), { cheaper: 1, same: 1, pricier: 1 });
+  // Ward {2} makes Shock cost 3 (same) and Murder cost 5 (pricier)
+  assert.deepEqual(get("Warded Three"), { cheaper: 0, same: 1, pricier: 2 });
+});

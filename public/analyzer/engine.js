@@ -657,11 +657,14 @@
       const exposureW = counted.length ? w(remHits) / w(counted) : null;
       const commonHits = remHits.filter((h) => h.r.rarity === "common");
       const cheapestCommon = commonHits[0] || null;
+      // Tempo: mana spent on the answer (X and ward included) vs. this creature's mana value
+      const tempo = { cheaper: 0, same: 0, pricier: 0 };
+      for (const h of remHits) tempo[h.cost < cr.cmc ? "cheaper" : h.cost === cr.cmc ? "same" : "pricier"]++;
       return {
         cr, combatOk, vs, all, same, attack: roleScores(cr, vs, "attack"), block: roleScores(cr, vs, "block"),
         attackSame: roleScores(cr, vs.filter((v) => v.other.cmc === cr.cmc), "attack"), blockSame: roleScores(cr, vs.filter((v) => v.other.cmc === cr.cmc), "block"), diesToCheaper, killsPricier, cheaperPool, pricierPool,
         evasion: { blockers: blockers.length, pool: vs.length, goodBlocks, badBlocks },
-        removal: { hits: remHits, cheapest, cheapestCommon, exposure, exposureW, pool: counted.length },
+        removal: { hits: remHits, cheapest, cheapestCommon, exposure, exposureW, pool: counted.length, tempo },
       };
     });
 
