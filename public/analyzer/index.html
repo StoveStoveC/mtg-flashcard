@@ -315,10 +315,11 @@ function renderList() {
 function kwList(cr) {
   const names = { flying: "Flying", reach: "Reach", firstStrike: "First strike", doubleStrike: "Double strike", deathtouch: "Deathtouch",
     indestructible: "Indestructible", menace: "Menace", trample: "Trample", defender: "Defender", hexproof: "Hexproof",
-    unblockable: "Can't be blocked", cantBlock: "Can't block", vigilance: "Vigilance", lifelink: "Lifelink", haste: "Haste" };
+    unblockable: "Can't be blocked", cantBlock: "Can't block", shroud: "Shroud", vigilance: "Vigilance", lifelink: "Lifelink", haste: "Haste" };
   const out = Object.keys(names).filter((k) => cr.kw[k]).map((k) => names[k]);
   if (cr.ward) out.push(cr.ward.text);
   if (cr.protFrom.length) out.push("Protection from " + cr.protFrom.join("/"));
+  for (const b of cr.blockedByNot || []) out.push("Can't be blocked by " + b.text + (b.unknown ? " (not modeled)" : ""));
   return out;
 }
 
@@ -366,7 +367,7 @@ function renderDetail() {
       <div>
         <h2>One-on-one outcomes <span class="muted">this creature against each other creature</span></h2>
         <div class="panel">${outcomeBars(r)}
-          <div class="legend" style="margin-top:8px"><span><i class="sq" style="background:var(--win)"></i>Kills it, survives</span><span><i class="sq" style="background:var(--trade)"></i>Trade</span><span><i class="sq" style="background:var(--stall)"></i>Neither dies</span><span><i class="sq" style="background:var(--lose)"></i>Dies, it survives</span></div>
+          <div class="legend" style="margin-top:8px"><span><i class="sq" style="background:var(--win)"></i>Kills it, survives</span><span><i class="sq" style="background:var(--trade)"></i>Trade</span><span><i class="sq" style="background:var(--stall)"></i>Bounce</span><span><i class="sq" style="background:var(--lose)"></i>Dies, it survives</span></div>
         </div>
         <h2>Removal ladder <span class="muted">removal effects in the set that answer it, by mana spent</span></h2>
         <div class="panel">${removalLadder(r)}
@@ -452,7 +453,7 @@ function outcomeBars(r) {
     for (const k of ["win", "trade", "stall", "lose"]) {
       const w = (c[k] / c.n) * barW;
       if (w <= 0) continue;
-      const label = { win: "Kills it, survives", trade: "Trade", stall: "Neither dies", lose: "Dies, it survives" }[k];
+      const label = { win: "Kills it, survives", trade: "Trade", stall: "Bounce", lose: "Dies, it survives" }[k];
       g += `<rect x="${x0.toFixed(1)}" y="${y0}" width="${Math.max(0, w - 2).toFixed(1)}" height="20" rx="3" fill="var(--${k})" data-tip="${esc(`${name}: ${label} ${c[k]} of ${c.n} (${pct(c[k] / c.n)})`)}"/>`;
       if (w > 34) g += `<text x="${(x0 + w / 2 - 1).toFixed(1)}" y="${y0 + 14}" text-anchor="middle" style="fill:#0e1013;font-weight:600">${Math.round((c[k] / c.n) * 100)}%</text>`;
       x0 += w;
@@ -514,7 +515,7 @@ function evasionText(r) {
 
 function matchList(title, list, showOutcome, open) {
   const rows = list.map((v) => `<tr class="click" data-card="${esc(v.other.name)}"><td>${esc(v.other.front)}</td><td class="n">${v.other.cmc}</td><td class="n">${v.other.power}/${v.other.toughness}</td>
-    <td class="out-${v.outcome}">${{ win: "Kills it, survives", trade: "Trade", stall: "Neither dies", lose: "Dies, it survives" }[v.outcome]}</td><td class="muted">${esc(kwList(v.other).join(", "))}</td></tr>`).join("");
+    <td class="out-${v.outcome}">${{ win: "Kills it, survives", trade: "Trade", stall: "Bounce", lose: "Dies, it survives" }[v.outcome]}</td><td class="muted">${esc(kwList(v.other).join(", "))}</td></tr>`).join("");
   return `<details${open ? " open" : ""}><summary>${title} (${list.length})</summary>${list.length ? `<table><thead><tr><th>Creature</th><th class="n">MV</th><th class="n">P/T</th><th>Result for ${esc(state.selected.cr.front)}</th><th>Keywords</th></tr></thead><tbody>${rows}</tbody></table>` : `<p class="muted">None.</p>`}</details>`;
 }
 
@@ -529,7 +530,7 @@ function removalMissTable(r) {
   const misses = state.analysis.counted.filter((x) => !hit.has(x)).map((x) => ({ x, why: E.removalVs(x, r.cr).why }));
   if (!misses.length) return `<p class="muted">None.</p>`;
   const why = { restriction: "restriction doesn't match", indestructible: "indestructible", hexproof: "hexproof", protection: "protection",
-    "not enough damage": "not enough damage", "not enough": "not enough", "unknown toughness": "variable toughness" };
+    shroud: "shroud", "not enough damage": "not enough damage", "not enough": "not enough", "unknown toughness": "variable toughness" };
   return `<table><thead><tr><th class="n">Cost</th><th>Card</th><th>Parsed as</th><th>Why not</th></tr></thead><tbody>${misses.sort((a, b) => a.x.cost - b.x.cost).map(({ x, why: w }) =>
     `<tr><td class="n">${x.cost}</td><td>${esc(x.card)}</td><td>${esc(E.describeRemoval(x))}</td><td class="muted">${esc(why[w] || w)}</td></tr>`).join("")}</tbody></table>`;
 }
@@ -576,7 +577,7 @@ function renderRemoval() {
   }).join("");
   const un = state.prep.unparsed.map((u) => `<tr><td class="n">${u.cmc}</td><td>${esc(u.card)}</td><td class="oracle">${esc(u.text)}</td></tr>`).join("");
   $("#removalView").innerHTML = `
-    <p class="muted small">Every removal effect the parser found. "Not counted" effects (fight, bite, edict, bounce, conditional, or turned off in Options) are listed but don't count toward "dies to" numbers. "Creatures answered" is how many creatures in the set it removes.</p>
+    <p class="muted small">Every removal effect the parser found. "Not counted" effects (fight, bite, edict, return to hand, conditional, or turned off in Options) are listed but don't count toward "dies to" numbers. "Creatures answered" is how many creatures in the set it removes.</p>
     <div class="scroll"><table><thead><tr><th class="n">Cost</th><th>Card</th><th>Rarity</th><th>Color</th><th>Parsed as</th><th class="n">Creatures answered</th><th>Text</th></tr></thead><tbody>${rows}</tbody></table></div>
     <h2>Possible removal the parser did not recognize (${state.prep.unparsed.length})</h2>
     <p class="muted small">Cards whose text contains removal-like wording but produced no removal effect. Many are correct to skip (they target your own creatures, artifacts, or cards in graveyards). The rest are parser gaps.</p>

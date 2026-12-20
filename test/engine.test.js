@@ -90,3 +90,34 @@ test("analyzeSet: trades down / up and cheapest removal", () => {
   const six = a.results.find((r) => r.cr.name === "Six Drop");
   assert.equal(six.removal.cheapest.r.card, "Murder");
 });
+
+test("evasion: only unconditional self text counts as can't be blocked", () => {
+  const self = cr("Sygg, River Guide", { cost: "{2}{U}", p: "2", t: "2", text: "Sygg can't be blocked." });
+  const ability = cr("Ghost", { cost: "{2}{U}", p: "2", t: "2", text: "Intangibility — Ghost can't be blocked." });
+  const turnOnly = cr("Mage", { cost: "{2}{U}", p: "2", t: "2", text: "Whenever you cast a spell, this creature can't be blocked this turn." });
+  const grants = cr("Harper", { cost: "{2}{U}", p: "2", t: "2", text: "{4}{U}: Target creature can't be blocked this turn." });
+  const conditional = cr("Droid", { cost: "{2}", p: "2", t: "2", text: "This creature can't be blocked if an artifact entered the battlefield under your control this turn." });
+  assert.equal(self.kw.unblockable, true);
+  assert.equal(ability.kw.unblockable, true);
+  assert.equal(turnOnly.kw.unblockable, false);
+  assert.equal(grants.kw.unblockable, false);
+  assert.equal(conditional.kw.unblockable, false);
+});
+
+test("evasion: can't be blocked by X limits who can block", () => {
+  const sneaky = cr("Crew", { cost: "{1}{B}", p: "2", t: "1", text: "This creature can't be blocked by creatures with power 2 or less." });
+  const small = cr("Small", { cost: "{1}", p: "2", t: "2" });
+  const big = cr("Big", { cost: "{3}", p: "3", t: "3" });
+  const flyer = cr("Bird", { cost: "{1}{W}", p: "1", t: "1", text: "Flying", keywords: ["Flying"] });
+  const menace = cr("Brute", { cost: "{2}{R}", p: "3", t: "2", text: "Menace", keywords: ["Menace"] });
+  assert.equal(E.canBlock(small, sneaky), false);
+  assert.equal(E.canBlock(big, sneaky), true);
+  assert.equal(E.canBlock(small, flyer), false);
+  assert.equal(E.canBlock(small, menace), false); // menace: no single blocker
+});
+
+test("shroud blocks targeted removal", () => {
+  const kill = E.parseRemovalFromCard(card("Kill", { cost: "{1}{B}", type: "Instant", text: "Destroy target creature." }))[0];
+  const shrouded = cr("Shrouded", { cost: "{2}", p: "2", t: "2", text: "Shroud", keywords: ["Shroud"] });
+  assert.equal(E.removalVs(kill, shrouded).kills, false);
+});

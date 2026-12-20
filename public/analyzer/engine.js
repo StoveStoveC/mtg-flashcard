@@ -17,11 +17,11 @@
 
   const ASSUMPTIONS = [
     "Combat is one creature against one creature, with no pump spells, auras, equipment, or other cards on the battlefield.",
-    "Combat keywords modeled: first strike, double strike, deathtouch, indestructible. Evasion (flying, reach, menace, can't be blocked, etc.) is reported separately and does not change combat results.",
+    "Combat keywords modeled: first strike, double strike, deathtouch, indestructible. Evasion (flying, reach, menace, skulk, \"can't be blocked\", \"can't be blocked by ...\" on the creature itself) only changes the Evasion section (which creatures can block it), not combat results. Abilities that grant evasion to other creatures, or only for a turn, or only under a condition, are ignored.",
     "Power and toughness are printed values plus '+1/+1 counters it enters with'. Conditional bonuses (\"gets +1/+1 as long as...\") are ignored. Creatures with * in power or toughness are excluded from combat numbers.",
     "Removal is read from oracle text with pattern matching. Each removal effect's 'Parsed as' line shows what the parser understood. Unrecognized wording is not counted.",
     "Removal cost is the spell's mana value. For an activated ability (\"{1}{W}, Discard this card: ...\") it is the ability's mana cost. For X spells it is mana value + the X needed.",
-    "Hexproof blocks targeted removal. Ward {N} adds N to the cost. Protection from a color blocks targeted removal of that color.",
+    "Hexproof and shroud block targeted removal. Ward {N} adds N to the cost. Protection from a color blocks targeted removal of that color.",
   ];
 
   const COLORS = ["W", "U", "B", "R", "G"];
@@ -108,6 +108,33 @@
       if (o) return { mana: 0, text: `Ward—${o[1]}`, nonMana: true };
       return null;
     })();
+    // Unconditional sentences about this creature itself: "This creature can't be blocked by ...",
+    // "Sygg can't be blocked." Subject is stripped. Sentences with "this turn", "if", "as long as" are skipped.
+    const front = lc(card.front);
+    const subjects = [...new Set(["this creature", front, front.split(",")[0], front.split(" ")[0]])]
+      .filter((x) => x.length > 2).sort((a, b) => b.length - a.length)
+      .map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    const subjRe = new RegExp(`^(?:${subjects.join("|")}) `);
+    const selfSentences = t.split(/\n|(?<=\.)\s+/).map((x) => x.trim().replace(/\.$/, "").replace(/^[a-z][a-z'’ ,!-]{1,40} — /, ""))
+      .filter((x) => subjRe.test(x) && !/this turn|\bif\b|as long as|unless/.test(x))
+      .map((x) => x.replace(subjRe, ""));
+    // "can't be blocked by X": who may NOT block it (applies to one-on-one blocks)
+    const blockedByNot = [];
+    for (const x of selfSentences) {
+      const m = x.match(/^can't be blocked by (.+)$/);
+      if (!m || /more than one/.test(m[1])) continue; // "more than one creature" doesn't matter one-on-one
+      const b = m[1];
+      let r;
+      if ((r = b.match(/^creatures with power (\d+) or (less|greater)$/))) blockedByNot.push({ text: b, power: { n: Number(r[1]), op: r[2] === "less" ? "<=" : ">=" } });
+      else if (/^creatures with greater power$/.test(b)) blockedByNot.push({ text: b, greaterPower: true });
+      else if (/^artifact creatures$/.test(b)) blockedByNot.push({ text: b, type: "Artifact" });
+      else if (/^tokens$/.test(b)) blockedByNot.push({ text: b, token: true });
+      else if ((r = b.match(/^creatures with (flying|reach|defender)$/))) blockedByNot.push({ text: b, kw: r[1] });
+      else if ((r = b.match(/^(white|blue|black|red|green) creatures$/))) blockedByNot.push({ text: b, color: COLOR_WORDS[r[1]] });
+      else if ((r = b.match(/^(white|blue|black|red|green|white or blue|.*) or (white|blue|black|red|green) creatures$/))) {
+        for (const w of (r[1] + " " + r[2]).match(/white|blue|black|red|green/g) || []) blockedByNot.push({ text: b, color: COLOR_WORDS[w] });
+      } else blockedByNot.push({ text: b, unknown: true });
+    }
     const protFrom = [];
     for (const pm of t.matchAll(/protection from (white|blue|black|red|green)/g)) protFrom.push(COLOR_WORDS[pm[1]]);
 
@@ -136,17 +163,19 @@
         trample: has("trample"),
         defender: has("defender"),
         hexproof: has("hexproof"),
+        shroud: has("shroud"),
         vigilance: has("vigilance"),
         lifelink: has("lifelink"),
         haste: has("haste"),
-        unblockable: /can't be blocked(?! by)(?! except)/.test(t) && !/can't be blocked (by|except|as long)/.test(t) && !/\bif\b[^.]*can't be blocked/.test(t),
-        cantBlock: /this creature can't block|can't block\./.test(t) && !/target creature can't block/.test(t),
+        unblockable: selfSentences.some((x) => /^can't be blocked$/.test(x)),
+        cantBlock: selfSentences.some((x) => /^can't block$/.test(x)),
         skulk: has("skulk"),
         shadow: has("shadow"),
         horsemanship: has("horsemanship"),
       },
       ward,
       protFrom,
+      blockedByNot,
       oracle: card.faces.map((x) => x.oracle_text).join("\n—\n"),
     };
   }
@@ -188,6 +217,14 @@
     if (A.menace) return false;
     if (A.flying && !(blocker.kw.flying || blocker.kw.reach)) return false;
     if (A.skulk && blocker.power != null && attacker.power != null && blocker.power > attacker.power) return false;
+    for (const r of attacker.blockedByNot || []) {
+      if (r.power && blocker.power != null && (r.power.op === "<=" ? blocker.power <= r.power.n : blocker.power >= r.power.n)) return false;
+      if (r.greaterPower && blocker.power != null && attacker.power != null && blocker.power > attacker.power) return false;
+      if (r.type && new RegExp(r.type).test(blocker.types || "")) return false;
+      if (r.kw && blocker.kw[r.kw]) return false;
+      if (r.color && blocker.colors.includes(r.color)) return false;
+      // tokens: no tokens in the set pool, so nothing to exclude
+    }
     return true;
   }
 
@@ -484,6 +521,7 @@
     let cost = r.cost;
     if (r.targeted) {
       if (cr.kw.hexproof) return { kills: false, why: "hexproof" };
+      if (cr.kw.shroud) return { kills: false, why: "shroud" };
       if (cr.protFrom.length && r.colors.some((c) => cr.protFrom.includes(c))) return { kills: false, why: "protection" };
       if (cr.ward) {
         if (!cr.ward.nonMana) cost += cr.ward.mana;
