@@ -141,32 +141,3 @@ test("attacking/blocking scores use evasion; head-on does not", () => {
   assert.equal(bear.block.noBlock, 1);           // Bear can't block the Bird
   assert.equal(bear.block.score, -1);
 });
-
-test("multiBlock: double blocks with damage split and first strike", () => {
-  const brute = cr("Brute", { cost: "{3}", p: "4", t: "3" });
-  const twoTwo = cr("A", { cost: "{2}", p: "2", t: "2" });
-  const twoTwoB = cr("B", { cost: "{2}", p: "2", t: "2" });
-  const oneOne = cr("C", { cost: "{1}", p: "1", t: "1" });
-  assert.deepEqual(E.multiBlock(brute, [twoTwo, twoTwoB]), { attDies: true, killed: 2 });   // 4 damage kills both, takes 4
-  assert.deepEqual(E.multiBlock(brute, [twoTwo, oneOne]), { attDies: true, killed: 2 });    // takes 3 = toughness 3
-  const fsBrute = cr("FS", { cost: "{3}", p: "4", t: "3", text: "First strike", keywords: ["First strike"] });
-  assert.deepEqual(E.multiBlock(fsBrute, [twoTwo, twoTwoB]), { attDies: false, killed: 2 }); // kills both first
-  const big = cr("Big", { cost: "{5}", p: "1", t: "5" });
-  assert.deepEqual(E.multiBlock(oneOne, [big, twoTwo]), { attDies: true, killed: 0 });
-});
-
-test("menace attacking score runs over pairs of blockers", () => {
-  const cards = [
-    card("Menacer", { cost: "{2}{R}", p: "3", t: "2", text: "Menace", keywords: ["Menace"] }),
-    card("Bear", { cost: "{1}{G}", p: "2", t: "2" }),
-    card("Elf", { cost: "{G}", p: "1", t: "1" }),
-    card("Bird", { cost: "{1}{W}", p: "1", t: "1", text: "Flying", keywords: ["Flying"] }),
-  ];
-  const a = E.analyzeSet(E.prepareSet(cards));
-  const m = a.results.find((r) => r.cr.name === "Menacer").attack;
-  assert.equal(m.pairs, true);
-  assert.equal(m.n, 3);                 // Bear+Elf, Bear+Bird, Elf+Bird
-  assert.equal(m.noBlock, 0);           // all can block a non-flyer
-  assert.equal(m.dies, 3);              // every pair deals >= 2 damage
-  assert.equal(m.kills, 3);             // 3 power always kills at least one
-});

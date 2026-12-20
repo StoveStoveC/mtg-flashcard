@@ -17,7 +17,7 @@
 
   const ASSUMPTIONS = [
     "Combat is one creature against one creature, with no pump spells, auras, equipment, or other cards on the battlefield.",
-    "Head-on numbers (combat score, dies to cheaper, kills pricier) ignore who is attacking. The attacking and blocking scores add evasion: a creature that can't legally block or be blocked counts as getting past or failing to block. For a menace attacker, the attacking score is computed over every pair of creatures in the set as a double block. When blocking a menace creature, it assumes this creature has a partner.",
+    "Head-on numbers (combat score, dies to cheaper, kills pricier) ignore who is attacking. The attacking and blocking scores add evasion: a creature that can't legally block or be blocked counts as getting past or failing to block. Menace is ignored in those two scores (it assumes a second blocker exists).",
     "Combat keywords modeled: first strike, double strike, deathtouch, indestructible. Evasion (flying, reach, skulk, \"can't be blocked\", \"can't be blocked by ...\", \"can't block\", defender) is read only from the creature's own text. It changes the attacking/blocking scores and the Evasion section, not the head-on numbers. Abilities that grant evasion to other creatures, or only for a turn, or only under a condition, are ignored.",
     "Power and toughness are printed values plus '+1/+1 counters it enters with'. Conditional bonuses (\"gets +1/+1 as long as...\") are ignored. Creatures with * in power or toughness are excluded from combat numbers.",
     "Removal is read from oracle text with pattern matching. Each removal effect's 'Parsed as' line shows what the parser understood. Unrecognized wording is not counted.",
@@ -208,54 +208,6 @@
       deadA = lethal(a, dmgA, b.kw.deathtouch);
     }
     return { aDies: deadA, bDies: deadB };
-  }
-
-  // One attacker against several blockers (used for menace double blocks). Handles first strike, double strike,
-  // deathtouch and indestructible. The attacker divides its damage among blockers freely (current rules: no damage
-  // assignment order) and picks the split that is best for it: value = blockers killed - 1.5 if it dies.
-  // Returns { attDies, killed } or null if any power/toughness is variable.
-  function multiBlock(a, bs) {
-    if (a.power == null || a.toughness == null || bs.some((b) => b.power == null || b.toughness == null)) return null;
-    const fs = (c) => c.kw.firstStrike || c.kw.doubleStrike;
-    const steps = fs(a) || bs.some(fs) ? [1, 2] : [0];
-    const dealsIn = (c, step, alive) => alive && (step === 0 || (step === 1 ? fs(c) : !fs(c) || c.kw.doubleStrike));
-    const lethal = (victim, dmg, dt) => !victim.kw.indestructible && dmg > 0 && (dmg >= victim.toughness || dt);
-    const P = Math.max(0, a.power);
-    let best = null;
-    const run = (si, dmgA, deadA, dtA, dmgB, deadB) => {
-      if (si === steps.length) {
-        const killed = deadB.filter(Boolean).length;
-        const out = { attDies: deadA, killed, value: killed - (deadA ? 1.5 : 0) };
-        if (!best || out.value > best.value) best = out;
-        return;
-      }
-      const step = steps[si];
-      // Blockers' damage to the attacker this step
-      let inA = 0, dtHit = dtA;
-      bs.forEach((b, i) => { if (dealsIn(b, step, !deadB[i]) && b.power > 0) { inA += b.power; if (b.kw.deathtouch) dtHit = true; } });
-      // Attacker's possible splits this step
-      const alive = bs.map((_, i) => i).filter((i) => !deadB[i]);
-      let splits = [bs.map(() => 0)];
-      if (dealsIn(a, step, !deadA) && P > 0 && alive.length) {
-        const need = (i) => (bs[i].kw.indestructible ? Infinity : a.kw.deathtouch ? 1 : Math.max(1, bs[i].toughness - dmgB[i]));
-        splits = [];
-        for (const i of alive) {
-          const all = bs.map(() => 0); all[i] = P; splits.push(all);
-          for (const j of alive) {
-            if (j === i || need(i) > P) continue;
-            const sp = bs.map(() => 0); sp[i] = need(i); sp[j] = P - need(i); splits.push(sp);
-          }
-        }
-      }
-      for (const sp of splits) {
-        const nDmgB = dmgB.map((d, i) => d + sp[i]);
-        const nDeadB = bs.map((b, i) => deadB[i] || lethal(b, nDmgB[i], a.kw.deathtouch && nDmgB[i] > 0));
-        const nDmgA = dmgA + inA;
-        run(si + 1, nDmgA, deadA || lethal(a, nDmgA, dtHit), dtHit, nDmgB, nDeadB);
-      }
-    };
-    run(0, 0, false, false, bs.map(() => 0), bs.map(() => false));
-    return { attDies: best.attDies, killed: best.killed };
   }
 
   // Can `blocker` legally block `attacker` by itself? (menace needs two blockers -> false)
@@ -625,36 +577,11 @@
 
   // Attacking: each other creature is a potential blocker. "noBlock" = it can't legally block this creature (gets past).
   // Blocking: each other creature (except defenders) is a potential attacker. "noBlock" = this creature can't legally block it.
-  // Menace attackers are scored against every PAIR of possible blockers (menaceAttack). When blocking, menace on the
-  // attacker is ignored (assumes this creature has a partner).
+  // Menace is ignored here (assumes the defender has a second blocker); it still shows in the Evasion section.
   // score = (noBlock + kills - dies) / n for attacking, (kills - dies - noBlock) / n for blocking; both run -1..+1.
-  // Menace attacker: every pair of other creatures is one possible block. A pair where either creature can't
-  // legally block it (flying, skulk, ...) counts as "can't block it". Each legal pair is a double block (multiBlock).
-  // win = kills at least one blocker and survives; trade = kills at least one and dies; stall = no kills, survives.
-  function menaceAttack(cr, vs) {
-    const others = vs.map((v) => ({ o: v.other, legal: v.blockedByScore }));
-    const c = { n: 0, noBlock: 0, win: 0, trade: 0, stall: 0, lose: 0, kills: 0, dies: 0, killsBoth: 0, pairs: true };
-    for (let i = 0; i < others.length; i++) for (let j = i + 1; j < others.length; j++) {
-      c.n++;
-      if (!others[i].legal || !others[j].legal) { c.noBlock++; continue; }
-      const f = multiBlock(cr, [others[i].o, others[j].o]);
-      if (!f) { c.n--; continue; }
-      const outcome = f.killed && !f.attDies ? "win" : f.killed ? "trade" : f.attDies ? "lose" : "stall";
-      c[outcome]++;
-      if (f.killed) c.kills++;
-      if (f.killed === 2) c.killsBoth++;
-      if (f.attDies) c.dies++;
-    }
-    if (!c.n) return c;
-    c.score = (c.noBlock + c.kills - c.dies) / c.n;
-    c.safePct = (c.noBlock + c.win + c.stall) / c.n;
-    return c;
-  }
-
   function roleScores(cr, vs, role) {
     if (cr.power == null || cr.toughness == null) return null;
     if (role === "attack" && cr.kw.defender) return { n: 0, unable: "defender" };
-    if (role === "attack" && cr.kw.menace) return menaceAttack(cr, vs);
     const list = role === "attack" ? vs : vs.filter((v) => !v.other.kw.defender);
     const c = { n: list.length, noBlock: 0, win: 0, trade: 0, stall: 0, lose: 0, kills: 0, dies: 0 };
     for (const v of list) {
@@ -767,6 +694,6 @@
     ASSUMPTIONS, RARITY_WEIGHT, COLORS,
     compactCard, manaValueOf, readCreature, fight, canBlock,
     parseTargetPhrase, matchesFilter, describeFilter, parseRemovalFromCard, describeRemoval, removalVs,
-    prepareSet, analyzeSet, percentile, multiBlock,
+    prepareSet, analyzeSet, percentile,
   };
 });

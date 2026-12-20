@@ -356,9 +356,7 @@ function renderDetail() {
           ${tile("Cheapest removal it dies to", cheapest ? `${cheapest.cost} mana` : "none", cheapest ? `${esc(cheapest.r.card)}${cheapest.r.rarity !== "common" && rem.cheapestCommon ? ` · cheapest common: ${rem.cheapestCommon.cost} (${esc(rem.cheapestCommon.r.card)})` : ""}` : "no counted removal answers it")}
           ${tile("Removal that answers it", `${rem.hits.length} of ${rem.pool}`, `${pct(rem.exposureW)} weighted by how often each rarity is opened`)}
           ${tile("Head-on score", r.combatOk ? fmtScore(r.all.score) : "–", r.combatOk ? `kills ${pct(r.all.killPct)} of creatures, dies to ${pct(r.all.diePct)}` : "")}
-          ${tile("Attacking score", attackVal(r), r.attack && r.attack.n ? (r.attack.pairs
-            ? `menace: ${pct(r.attack.noBlock / r.attack.n)} of ${r.attack.n.toLocaleString()} blocking pairs can't block it; it gets past or survives ${pct(r.attack.safePct)}`
-            : `${pct(r.attack.noBlock / r.attack.n)} can't block it; it gets past or survives ${pct(r.attack.safePct)} of blockers`) : "")}
+          ${tile("Attacking score", attackVal(r), r.attack && r.attack.n ? `${pct(r.attack.noBlock / r.attack.n)} can't block it; it gets past or survives ${pct(r.attack.safePct)} of blockers` : "")}
           ${tile("Blocking score", r.block && r.block.n ? fmtScore(r.block.score) : "–", r.block && r.block.n ? `blocks and survives ${pct(r.block.safePct)} of attackers; can't block ${pct(r.block.noBlock / r.block.n)}` : "")}
           ${state.ratings ? tile(`17lands GIH WR (${esc(state.ratings.format)})`, gih == null ? "–" : pct(gih, 1), gih == null ? "not enough games" : `${ord(r.pct.gih.all)} percentile of creatures`) : ""}
         </div>
@@ -466,11 +464,11 @@ function outcomeBars(r) {
     ["Attacking, all", r.attack, "noBlockA"], [`Attacking, MV ${r.cr.cmc}`, r.attackSame, "noBlockA"],
     ["Blocking, all", r.block, "noBlockB"], [`Blocking, MV ${r.cr.cmc}`, r.blockSame, "noBlockB"],
   ];
-  const W = 520, rowH = 30, lab = 150, barW = W - lab - 10;
+  const W = 520, rowH = 30, lab = 120, barW = W - lab - 10;
   let g = "";
   rows.forEach(([name, c, nb], i) => {
     const y0 = i * rowH + 6 + (i >= 2 ? 8 : 0) + (i >= 4 ? 8 : 0);
-    g += `<text x="0" y="${y0 + 15}" style="fill:var(--text)">${esc(name)}${c && c.pairs ? " (pairs)" : ""}</text>`;
+    g += `<text x="0" y="${y0 + 15}" style="fill:var(--text)">${esc(name)}</text>`;
     if (!c || c.unable) { g += `<text x="${lab}" y="${y0 + 15}">${c && c.unable ? "can't attack (defender)" : "n/a"}</text>`; return; }
     if (!c.n) { g += `<text x="${lab}" y="${y0 + 15}">no other creatures</text>`; return; }
     let x0 = lab;
@@ -478,7 +476,7 @@ function outcomeBars(r) {
     for (const k of keys) {
       const w = ((c[k] || 0) / c.n) * barW;
       if (w <= 0) continue;
-      const label = (k === "noBlock" ? SEG_LABEL[nb] : SEG_LABEL[k]) + (c.pairs ? " (pairs of blockers)" : "");
+      const label = k === "noBlock" ? SEG_LABEL[nb] : SEG_LABEL[k];
       g += `<rect x="${x0.toFixed(1)}" y="${y0}" width="${Math.max(0, w - 2).toFixed(1)}" height="20" rx="3" fill="var(--${k})" data-tip="${esc(`${name}: ${label} ${c[k]} of ${c.n} (${pct(c[k] / c.n)})`)}"/>`;
       if (w > 34) g += `<text x="${(x0 + w / 2 - 1).toFixed(1)}" y="${y0 + 14}" text-anchor="middle" style="fill:#0e1013;font-weight:600">${Math.round((c[k] / c.n) * 100)}%</text>`;
       x0 += w;
@@ -530,14 +528,8 @@ function evasionText(r) {
   const cr = r.cr, e = r.evasion;
   if (!r.combatOk) return "Not computed.";
   const lines = [];
-  if (cr.kw.menace && r.attack && r.attack.pairs) {
-    const a = r.attack, legal = a.n - a.noBlock;
-    lines.push(`Menace: <b>${legal.toLocaleString()}</b> of ${a.n.toLocaleString()} pairs of other creatures can double-block it${cr.kw.flying ? " (flying: both must have flying or reach)" : ""}.`);
-    if (legal) lines.push(`In those double blocks it dies in <b>${pct(a.dies / legal)}</b>, kills at least one blocker in <b>${pct(a.kills / legal)}</b>, and kills both in <b>${pct(a.killsBoth / legal)}</b>.`);
-  } else {
-    lines.push(`<b>${e.blockers}</b> of ${e.pool} other creatures can block it${cr.kw.flying ? " (flying: only flyers and reach)" : ""}.`);
-    if (e.blockers) lines.push(`Of those blockers, <b>${e.badBlocks}</b> kill it and <b>${e.goodBlocks}</b> die without killing it.`);
-  }
+  lines.push(`<b>${e.blockers}</b> of ${e.pool} other creatures can block it alone${cr.kw.menace ? " (menace: needs two blockers, so none alone)" : ""}${cr.kw.flying ? " (flying: only flyers and reach)" : ""}.`);
+  if (e.blockers) lines.push(`Of those blockers, <b>${e.badBlocks}</b> kill it and <b>${e.goodBlocks}</b> die without killing it.`);
   const canBlockFlyers = cr.kw.flying || cr.kw.reach;
   const flyers = r.vs.filter((v) => v.other.kw.flying).length;
   lines.push(canBlockFlyers ? `It can block the set's ${flyers} other flyers.` : `It can't block the set's ${flyers} other flyers.`);
@@ -631,8 +623,8 @@ function renderMethod() {
       <li><b>Dies to cheaper creatures</b>: other creatures in the set with lower mana value whose one-on-one combat damage kills this creature (whether or not they also die).</li>
       <li><b>Kills pricier creatures</b>: other creatures with higher mana value that this creature kills one-on-one (whether or not it also dies). This is the app's reading of "trades up".</li>
       <li><b>Head-on score</b>: (creatures it kills − creatures that kill it) ÷ creatures compared, ignoring evasion. +100 kills everything and dies to nothing; −100 the reverse.</li>
-      <li><b>Attacking score</b>: this creature attacks into each other creature. (blockers that can't legally block it + blockers it kills − blockers that kill it) ÷ creatures compared. Flying, skulk, "can't be blocked" and "can't be blocked by …" count. <b>Menace</b>: every pair of other creatures in the set is one possible block. A pair counts as "can't block it" if either creature can't legally block it; otherwise the two blockers fight it together, and it splits its damage between them in the way that's best for it (most blockers killed, avoiding its own death). The same formula then runs over pairs instead of single creatures. Duplicate copies of the same card aren't paired.</li>
-      <li><b>Blocking score</b>: each other creature attacks into this one. (attackers it kills − attackers that kill it − attackers it can't legally block) ÷ creatures compared. Defenders are left out because they never attack. A creature that can't block scores −100. Against a menace attacker it assumes this creature has a partner and scores the one-on-one result.</li>
+      <li><b>Attacking score</b>: this creature attacks into each other creature. (blockers that can't legally block it + blockers it kills − blockers that kill it) ÷ creatures compared. Flying, skulk, "can't be blocked" and "can't be blocked by …" count; menace does not (it assumes the defender has a second creature).</li>
+      <li><b>Blocking score</b>: each other creature attacks into this one. (attackers it kills − attackers that kill it − attackers it can't legally block) ÷ creatures compared. Defenders are left out because they never attack. A creature that can't block scores −100.</li>
       <li><b>Cheapest removal it dies to</b>: the lowest-cost counted removal effect in the set that removes it, after restrictions, toughness, hexproof, ward and indestructible.</li>
       <li><b>Removal exposure</b>: share of the set's counted removal effects that answer it, weighted by rarity (common 10, uncommon 3, rare 0.7, mythic 0.15 per card). These weights are an approximation of how often each rarity is opened, not official collation numbers.</li>
       <li><b>Percentile</b>: share of creatures this one is better than (ties count half), among all creatures with that number, and among creatures with the same mana value.</li>
