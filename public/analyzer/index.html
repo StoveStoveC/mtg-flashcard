@@ -388,9 +388,9 @@ function renderDetail() {
         <div class="panel">${removalLadder(r)}
           <div class="legend" style="margin-top:8px"><span><i class="sq" style="background:var(--lose)"></i>Answers it</span><span><i class="sq" style="background:var(--bar-ghost)"></i>Doesn't (restriction, too little damage, hexproof…)</span></div>
         </div>
-        <h2>Removal resilience <span class="muted">click a dot to open it</span>
+        <h2>Removal: how much of it kills each creature <span class="muted">hover a bar to see its creatures</span>
           ${mvPicker("removal")}</h2>
-        <div class="panel">${removalChart(r)}</div>
+        <div class="panel">${removalHistogram(r)}</div>
       </div>
     </div>
 
@@ -544,23 +544,55 @@ function tradeChart(sel) {
   });
 }
 
-// Removal resilience: x = share of size-based removal (damage, -X/-X) that kills it; y = share of hard removal
-// (destroy, exile, can't-attack-or-block auras) it survives. Both weighted by rarity, like "Removal that answers it".
-const sizeShare = (r) => (r.cr.toughness == null ? null : r.removal.split.size.share); // variable toughness: unknown
-const hardSurvive = (r) => (r.removal.split.hard.share == null ? null : 1 - r.removal.split.hard.share);
-function removalChart(sel) {
-  const S = (r) => r.removal.split.size, Hd = (r) => r.removal.split.hard;
-  const line = (r) => `${S(r).hits} of ${S(r).pool} damage/−X effects kill it (${pct(sizeShare(r))} weighted), survives ${Hd(r).pool - Hd(r).hits} of ${Hd(r).pool} destroy/exile/aura effects (${pct(hardSurvive(r))} weighted)`;
-  return quadChart(sel, {
-    id: "removal", label: "Removal resilience", getX: sizeShare, getY: hardSurvive,
-    xLabel: "Damage and −X/−X: share that kills it (← better)", yLabel: "Destroy, exile, auras: share it survives (better ↑)",
-    tl: "Resilient to both", br: "Answered by both",
-    tip: (r) => `${r.cr.front} · MV ${r.cr.cmc} · ${r.cr.power ?? "*"}/${r.cr.toughness ?? "*"} · ${line(r)}`,
-    line,
-    missing: (r) => r.cr.toughness == null ? `${esc(r.cr.front)} has variable toughness, so damage-based removal can't be judged and it isn't plotted.`
-      : `${esc(r.cr.front)} isn't plotted: this set has no counted ${r.removal.split.size.pool ? "destroy/exile/aura" : "damage or −X/−X"} removal.`,
-    foot: (left) => `${left ? `${left} creature${left > 1 ? "s" : ""} with variable toughness ${left > 1 ? "aren't" : "isn't"} plotted. ` : ""}Each share is weighted by rarity (common 10, uncommon 3, rare 0.7, mythic 0.15), the same as "Removal that answers it". Toughness decides the x axis. The y axis is decided by restrictions on the removal (color, mana value, power, toughness, flying), hexproof, shroud, protection and indestructible. Uses the removal options on the Method &amp; options tab; fight, bite, edict and bounce effects aren't counted.`,
+// Removal histogram: share of the set's counted removal effects that kill each creature (plain count share,
+// e.g. 26 of 39), in 10% bins. The mana value filter only limits which creatures are counted in the bars.
+const remShare = (r) => (r.removal.pool ? r.removal.hits.length / r.removal.pool : null);
+function removalHistogram(sel) {
+  const pool = sel.removal.pool;
+  if (!pool) return `<p class="muted">No counted removal in this set.</p>`;
+  const mvFilter = state.chartMv.removal === "all" ? null : Number(state.chartMv.removal);
+  const shown = state.analysis.results.filter((r) => mvFilter == null || r.cr.cmc === mvFilter);
+  const nb = 10, bin = (v) => Math.min(nb - 1, Math.floor(v * nb));
+  const bins = Array.from({ length: nb }, () => []);
+  for (const r of shown) bins[bin(remShare(r))].push(r);
+  const W = 520, H = 250, m = { l: 40, r: 12, t: 26, b: 40 };
+  const maxN = Math.max(1, ...bins.map((b) => b.length));
+  const step = maxN > 40 ? 20 : maxN > 20 ? 10 : maxN > 8 ? 5 : maxN > 4 ? 2 : 1;
+  const top = Math.ceil(maxN / step) * step;
+  const bw = (W - m.l - m.r) / nb;
+  const x = (v) => m.l + v * (W - m.l - m.r);
+  const y = (n) => H - m.b - (n / top) * (H - m.t - m.b);
+  let g = "";
+  for (let n = 0; n <= top; n += step) g += `<line class="axis" x1="${m.l}" x2="${W - m.r}" y1="${y(n)}" y2="${y(n)}"/><text x="${m.l - 6}" y="${y(n) + 4}" text-anchor="end">${n}</text>`;
+  for (let i = 0; i <= nb; i += 2) g += `<text x="${x(i / nb)}" y="${H - m.b + 16}" text-anchor="middle">${i * 10}%</text>`;
+  g += `<text x="${(m.l + W - m.r) / 2}" y="${H - 6}" text-anchor="middle">Share of the set's ${pool} removal effects that kill it (← more resilient)</text>`;
+  g += `<text transform="translate(12 ${(m.t + H - m.b) / 2}) rotate(-90)" text-anchor="middle">Creatures</text>`;
+  const selBin = bin(remShare(sel)), selShown = shown.includes(sel);
+  const sx = x(remShare(sel));
+  bins.forEach((list, i) => {
+    if (!list.length) return;
+    const names = list.slice().sort((a, b) => remShare(a) - remShare(b)).map((r) => `${r.cr.front} (${r.removal.hits.length})`);
+    const tip = `${i * 10}–${i === nb - 1 ? 100 : i * 10 + 10}%: ${list.length} creature${list.length > 1 ? "s" : ""}. ${names.slice(0, 12).join(", ")}${names.length > 12 ? `, and ${names.length - 12} more` : ""}`;
+    const fill = i === selBin && selShown ? "var(--sel)" : "var(--same)";
+    g += barPath(x(i / nb) + 1, y(list.length), bw - 2, y(0) - y(list.length), fill, tip);
+    // Keep the count clear of the marker line when the line crosses this bar's label
+    let lx = x(i / nb) + bw / 2;
+    if (Math.abs(lx - sx) < 12) lx = sx + (sx <= lx ? 12 : -12);
+    g += `<text x="${lx}" y="${y(list.length) - 4}" text-anchor="middle" style="fill:var(--text)">${list.length}</text>`;
   });
+  // Marker at the selected card's exact value (shown even when its mana value is filtered out)
+  g += `<line x1="${sx}" x2="${sx}" y1="${m.t - 4}" y2="${H - m.b}" stroke="var(--sel)" stroke-width="2"/>`;
+  g += `<text x="${sx}" y="${m.t - 10}" text-anchor="${remShare(sel) > 0.8 ? "end" : remShare(sel) < 0.2 ? "start" : "middle"}" style="fill:var(--text)">${esc(sel.cr.front)}: ${sel.removal.hits.length} of ${pool} (${pct(remShare(sel))})</text>`;
+  const below = shown.filter((r) => remShare(r) < remShare(sel)).length, same = shown.filter((r) => r !== sel && remShare(r) === remShare(sel)).length;
+  const scope = mvFilter == null ? "creatures in the set" : `creatures with mana value ${mvFilter}`;
+  const others = shown.filter((r) => r !== sel).length;
+  const note = `${esc(sel.cr.front)}: ${sel.removal.hits.length} of ${pool} removal effects kill it (${pct(remShare(sel))}). `
+    + `${below} of ${others} other ${scope} are killed by fewer${same ? `, ${same} by the same number` : ""}.`
+    + (mvFilter != null && !selShown ? ` (Its own mana value is ${sel.cr.cmc}, so it isn't in these bars; the line marks its value.)` : "");
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Removal histogram">${g}</svg>
+    <div class="legend" style="margin-top:6px"><span><i class="sq" style="background:var(--sel)"></i>Bin with ${esc(sel.cr.front)}</span><span><i class="sq" style="background:var(--same)"></i>Other bins</span><span>Line: its exact value</span></div>
+    <div class="small" style="margin-top:6px">${note}</div>
+    <div class="small muted" style="margin-top:4px">Each creature is checked against every counted removal effect in the set, whichever mana value is shown. Plain count, not weighted by rarity (the "Removal that answers it" tile also shows the weighted figure). Uses the removal options on the Method &amp; options tab; fight, bite, edict and bounce effects aren't counted.</div>`;
 }
 
 function outcomeBars(r) {

@@ -605,8 +605,6 @@
     return c;
   }
 
-  const isSizeRemoval = (r) => r.kind === "damage" || r.kind === "minus";
-
   function analyzeSet(prep, opts = {}) {
     const includeSweepers = opts.includeSweepers !== false;
     const includePacify = opts.includePacify !== false;
@@ -659,19 +657,11 @@
       const exposureW = counted.length ? w(remHits) / w(counted) : null;
       const commonHits = remHits.filter((h) => h.r.rarity === "common");
       const cheapestCommon = commonHits[0] || null;
-      // Split by removal type. Size-based (damage, -X/-X) is resisted by toughness; hard (destroy, exile,
-      // can't-attack-or-block auras) only by restrictions, hexproof/shroud/protection or indestructible.
-      const split = {};
-      for (const [k, test] of [["size", isSizeRemoval], ["hard", (r) => !isSizeRemoval(r)]]) {
-        const pool = counted.filter(test), hits = remHits.filter((h) => test(h.r));
-        split[k] = { hits: hits.length, pool: pool.length, share: pool.length ? w(hits) / w(pool) : null };
-      }
-
       return {
         cr, combatOk, vs, all, same, attack: roleScores(cr, vs, "attack"), block: roleScores(cr, vs, "block"),
         attackSame: roleScores(cr, vs.filter((v) => v.other.cmc === cr.cmc), "attack"), blockSame: roleScores(cr, vs.filter((v) => v.other.cmc === cr.cmc), "block"), diesToCheaper, killsPricier, cheaperPool, pricierPool,
         evasion: { blockers: blockers.length, pool: vs.length, goodBlocks, badBlocks },
-        removal: { hits: remHits, cheapest, cheapestCommon, exposure, exposureW, pool: counted.length, split },
+        removal: { hits: remHits, cheapest, cheapestCommon, exposure, exposureW, pool: counted.length },
       };
     });
 
@@ -711,6 +701,6 @@
     ASSUMPTIONS, RARITY_WEIGHT, COLORS,
     compactCard, manaValueOf, readCreature, fight, canBlock,
     parseTargetPhrase, matchesFilter, describeFilter, parseRemovalFromCard, describeRemoval, removalVs,
-    prepareSet, analyzeSet, percentile, isSizeRemoval,
+    prepareSet, analyzeSet, percentile,
   };
 });

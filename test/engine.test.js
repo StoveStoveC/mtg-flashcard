@@ -142,22 +142,6 @@ test("attacking/blocking scores use evasion; head-on does not", () => {
   assert.equal(bear.block.score, -1);
 });
 
-test("removal split: size-based vs hard removal shares", () => {
-  const cards = [
-    card("Big", { cost: "{4}", p: "4", t: "5" }),
-    card("Hexy", { cost: "{2}", p: "2", t: "2", text: "Hexproof", keywords: ["Hexproof"] }),
-    card("Shock", { cost: "{R}", type: "Instant", text: "Shock deals 2 damage to any target." }),
-    card("Murder", { cost: "{1}{B}{B}", type: "Instant", text: "Destroy target creature." }),
-    card("Wrath", { cost: "{4}{W}", type: "Sorcery", text: "Destroy all creatures." }),
-  ];
-  const a = E.analyzeSet(E.prepareSet(cards));
-  const big = a.results.find((r) => r.cr.name === "Big").removal.split;
-  const hexy = a.results.find((r) => r.cr.name === "Hexy").removal.split;
-  assert.deepEqual([big.size.hits, big.size.pool, big.hard.hits, big.hard.pool], [0, 1, 2, 2]);
-  assert.deepEqual([hexy.size.hits, hexy.hard.hits], [0, 1]); // hexproof dodges Shock and Murder, not the sweeper
-  assert.equal(E.isSizeRemoval({ kind: "minus" }), true);
-});
-
 test("keywords count only on keyword lines, not in granted or conditional text", () => {
   const beast = cr("Beast", { cost: "{4}", p: "5", t: "5", keywords: [],
     text: "{1}, Sacrifice another artifact: Put a +1/+1 counter on this creature. It gains your choice of trample, hexproof, or haste until end of turn." });
