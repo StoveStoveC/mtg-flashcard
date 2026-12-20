@@ -373,6 +373,8 @@ function renderDetail() {
         <div class="panel">${scatter(r)}
           <div class="legend" style="margin-top:6px"><span><i style="background:var(--sel)"></i>${esc(cr.front)}</span><span><i style="background:var(--same)"></i>Same mana value</span><span><i style="background:var(--other)"></i>Other creatures</span></div>
         </div>
+        <h2>Trades up vs. trades down <span class="muted">every creature in the set; click a dot to open it</span></h2>
+        <div class="panel">${tradeChart(r)}</div>
       </div>
       <div>
         <h2>One-on-one outcomes <span class="muted">head-on, attacking into each possible blocker, and blocking each possible attacker</span></h2>
@@ -457,6 +459,53 @@ function scatter(sel) {
 }
 
 const SEG_LABEL = { noBlockA: "Can't be blocked by it", noBlockB: "Can't block it", win: "Kills it, survives", trade: "Trade", stall: "Bounce", lose: "Dies, it survives" };
+// x = share of cheaper creatures that kill it (trades down; left is better),
+// y = share of pricier creatures it kills (trades up; up is better). Shares, not counts, so mana value doesn't decide the axes.
+const tradeDown = (r) => (r.combatOk && r.cheaperPool ? r.diesToCheaper.length / r.cheaperPool : null);
+const tradeUp = (r) => (r.combatOk && r.pricierPool ? r.killsPricier.length / r.pricierPool : null);
+const median = (xs) => { const a = [...xs].sort((p, q) => p - q), n = a.length; return n ? (n % 2 ? a[(n - 1) / 2] : (a[n / 2 - 1] + a[n / 2]) / 2) : null; };
+function tradeChart(sel) {
+  const all = state.analysis.results.filter((r) => r.combatOk);
+  const pts = all.filter((r) => tradeDown(r) != null && tradeUp(r) != null);
+  const left = all.length - pts.length;
+  const W = 520, H = 320, m = { l: 62, r: 12, t: 14, b: 34 };
+  const x = (v) => m.l + v * (W - m.l - m.r);
+  const y = (v) => m.t + (1 - v) * (H - m.t - m.b);
+  let g = "";
+  for (const v of [0, 0.25, 0.5, 0.75, 1]) {
+    g += `<line class="axis" x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}"/><text x="${m.l - 6}" y="${y(v) + 4}" text-anchor="end">${v * 100}%</text>`;
+    g += `<text x="${x(v)}" y="${H - 16}" text-anchor="middle">${v * 100}%</text>`;
+  }
+  g += `<text x="${(m.l + W - m.r) / 2}" y="${H}" text-anchor="middle">Trades down: share of cheaper creatures that kill it (← better)</text>`;
+  g += `<text transform="translate(14 ${(m.t + H - m.b) / 2}) rotate(-90)" text-anchor="middle">Trades up: pricier creatures it kills (better ↑)</text>`;
+  // Median reference lines (dashed, secondary text color), labeled
+  const mx = median(pts.map(tradeDown)), my = median(pts.map(tradeUp));
+  if (mx != null) {
+    g += `<line x1="${x(mx)}" x2="${x(mx)}" y1="${m.t}" y2="${H - m.b}" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="6 4"/>`;
+    g += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(my)}" y2="${y(my)}" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="6 4"/>`;
+    // Median labels sit at the bottom of the vertical line and the left end of the horizontal one
+    g += `<text x="${x(mx) + 4}" y="${H - m.b - 6}">median ${pct(mx)}</text><text x="${m.l + 4}" y="${y(my) - 5}">median ${pct(my)}</text>`;
+    g += `<text x="${W - m.r - 6}" y="${m.t + 12}" text-anchor="end" style="fill:var(--text)">↖ Trades up, rarely down</text>`;
+    g += `<text x="${W - m.r - 6}" y="${H - m.b - 6}" text-anchor="end" style="fill:var(--text)">Trades down, rarely up ↘</text>`;
+  }
+  const order = [...pts].sort((a, b) => (a === sel) - (b === sel) || (a.cr.cmc === sel.cr.cmc) - (b.cr.cmc === sel.cr.cmc));
+  for (const r of order) {
+    const isSel = r === sel, same = r.cr.cmc === sel.cr.cmc;
+    const fill = isSel ? "var(--sel)" : same ? "var(--same)" : "var(--other)";
+    const tip = `${r.cr.front} · MV ${r.cr.cmc} · ${r.cr.power}/${r.cr.toughness} · dies to ${r.diesToCheaper.length} of ${r.cheaperPool} cheaper (${pct(tradeDown(r))}) · kills ${r.killsPricier.length} of ${r.pricierPool} pricier (${pct(tradeUp(r))})`;
+    g += `<circle cx="${x(tradeDown(r)).toFixed(1)}" cy="${y(tradeUp(r)).toFixed(1)}" r="${isSel ? 7 : 4.5}" fill="${fill}" stroke="var(--panel)" stroke-width="2" data-tip="${esc(tip)}" data-card="${esc(r.cr.name)}" style="cursor:pointer"/>`;
+  }
+  const on = pts.includes(sel);
+  if (on) g += `<text x="${x(tradeDown(sel)) + 10}" y="${y(tradeUp(sel)) - 10}" style="fill:var(--text)">${esc(sel.cr.front)}</text>`;
+  const note = !sel.combatOk ? `${esc(sel.cr.front)} has variable power or toughness, so it isn't plotted.`
+    : !on ? `${esc(sel.cr.front)} isn't plotted: there are no ${sel.cheaperPool ? "pricier" : "cheaper"} creatures in the set to compare it with.`
+    : `${esc(sel.cr.front)}: dies to ${sel.diesToCheaper.length} of ${sel.cheaperPool} cheaper creatures (${pct(tradeDown(sel))}), kills ${sel.killsPricier.length} of ${sel.pricierPool} pricier creatures (${pct(tradeUp(sel))}).`;
+  return `<svg viewBox="0 0 ${W} ${H + 6}" role="img" aria-label="Trades up against trades down">${g}</svg>
+    <div class="legend" style="margin-top:6px"><span><i style="background:var(--sel)"></i>${esc(sel.cr.front)}</span><span><i style="background:var(--same)"></i>Same mana value</span><span><i style="background:var(--other)"></i>Other creatures</span><span>Dashed: set medians</span></div>
+    <div class="small" style="margin-top:6px">${note}</div>
+    <div class="small muted" style="margin-top:4px">Head-on combat, one creature against one. Shares rather than counts, because a cheap creature has few cheaper creatures to die to and an expensive one has few pricier creatures to kill.${left ? ` ${left} creature${left > 1 ? "s" : ""} at the lowest or highest mana value aren't plotted (nothing cheaper or pricier to compare).` : ""}</div>`;
+}
+
 function outcomeBars(r) {
   if (!r.combatOk) return `<p class="muted">Not computed (variable power/toughness).</p>`;
   const rows = [
