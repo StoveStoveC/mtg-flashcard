@@ -21,7 +21,7 @@
   nav.className = "sitenav";
   nav.setAttribute("aria-label", "Site");
   nav.innerHTML =
-    '<a class="brand" href="' + root + '">Limited Insights <span class="beta" title="Early version: numbers and features may change">Beta</span></a>' +
+    '<a class="brand" href="' + root + '">Limited Insights <span class="beta" title="A free fan project, made for fun and still in development. Numbers can be wrong or change.">Beta</span></a>' +
     '<div class="tools">' +
     '<a href="' + root + '"' + (page === "cards" ? ' aria-current="page"' : "") + ">Flash cards</a>" +
     '<a href="' + root + 'analyzer/"' + (page === "analyzer" ? ' aria-current="page"' : "") + ">Set analyzer</a>" +
