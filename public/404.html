@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Page not found · Limited Insights</title>
+<meta name="robots" content="noindex">
+<style>
+  :root { --bg: #14161a; --panel: #1b1e24; --line: #2b2f38; --text: #e8e9ec; --muted: #9aa0ab; --accent: #5b8def; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 560px; margin: 12vh auto 0; padding: 0 20px; }
+  h1 { font-size: 24px; margin: 0 0 6px; }
+  p { color: var(--muted); margin: 0 0 20px; }
+  .links { display: grid; gap: 10px; }
+  a.card { display: block; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; color: var(--text); text-decoration: none; }
+  a.card:hover { border-color: var(--accent); }
+  a.card b { display: block; font-size: 16px; }
+  a.card span { color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Page not found</h1>
+  <p>There's nothing at <code id="path"></code>. The site has two tools:</p>
+  <div class="links">
+    <a class="card" href="/"><b>Limited Grade Flash Cards</b><span>Learn each card's 17lands grade.</span></a>
+    <a class="card" href="/analyzer/"><b>Limited Set Analyzer</b><span>How every creature does in combat and against the set's removal.</span></a>
+  </div>
+</main>
+<script>document.getElementById("path").textContent = location.pathname;</script>
+</body>
+</html>
