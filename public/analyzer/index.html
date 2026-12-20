@@ -540,7 +540,7 @@ function tradeChart(sel) {
     line: (r) => `dies to ${r.diesToCheaper.length} of ${r.cheaperPool} cheaper creatures (${pct(tradeDown(r))}), kills ${r.killsPricier.length} of ${r.pricierPool} pricier creatures (${pct(tradeUp(r))})`,
     missing: (r) => !r.combatOk ? `${esc(r.cr.front)} has variable power or toughness, so it isn't plotted.`
       : `${esc(r.cr.front)} isn't plotted: there are no ${r.cheaperPool ? "pricier" : "cheaper"} creatures in the set to compare it with.`,
-    foot: (left) => `Head-on combat, one creature against one. Each creature is compared against every other creature in the set, whichever mana value is shown. Shares rather than counts, because a cheap creature has few cheaper creatures to die to and an expensive one has few pricier creatures to kill.${left ? ` ${left} creature${left > 1 ? "s" : ""} at the lowest or highest mana value aren't plotted (nothing cheaper or pricier to compare).` : ""}`,
+    foot: (left) => `Head-on combat, one creature against one. Each creature is compared against every other creature in the set, whichever mana value is shown. Shares rather than counts, because a cheap creature has few cheaper creatures to die to and an expensive one has few pricier creatures to kill.${left ? ` ${left} creature${left > 1 ? "s" : ""} at the lowest or highest mana value ${left > 1 ? "aren't" : "isn't"} plotted (nothing cheaper or pricier to compare).` : ""}`,
   });
 }
 
@@ -559,7 +559,7 @@ function removalChart(sel) {
     line,
     missing: (r) => r.cr.toughness == null ? `${esc(r.cr.front)} has variable toughness, so damage-based removal can't be judged and it isn't plotted.`
       : `${esc(r.cr.front)} isn't plotted: this set has no counted ${r.removal.split.size.pool ? "destroy/exile/aura" : "damage or −X/−X"} removal.`,
-    foot: (left) => `${left ? `${left} creature${left > 1 ? "s" : ""} with variable toughness aren't plotted. ` : ""}Each share is weighted by rarity (common 10, uncommon 3, rare 0.7, mythic 0.15), the same as "Removal that answers it". Toughness decides the x axis. The y axis is decided by restrictions on the removal (color, mana value, power, toughness, flying), hexproof, shroud, protection and indestructible. Uses the removal options on the Method &amp; options tab; fight, bite, edict and bounce effects aren't counted.`,
+    foot: (left) => `${left ? `${left} creature${left > 1 ? "s" : ""} with variable toughness ${left > 1 ? "aren't" : "isn't"} plotted. ` : ""}Each share is weighted by rarity (common 10, uncommon 3, rare 0.7, mythic 0.15), the same as "Removal that answers it". Toughness decides the x axis. The y axis is decided by restrictions on the removal (color, mana value, power, toughness, flying), hexproof, shroud, protection and indestructible. Uses the removal options on the Method &amp; options tab; fight, bite, edict and bounce effects aren't counted.`,
   });
 }
 

@@ -157,3 +157,11 @@ test("removal split: size-based vs hard removal shares", () => {
   assert.deepEqual([hexy.size.hits, hexy.hard.hits], [0, 1]); // hexproof dodges Shock and Murder, not the sweeper
   assert.equal(E.isSizeRemoval({ kind: "minus" }), true);
 });
+
+test("keywords count only on keyword lines, not in granted or conditional text", () => {
+  const beast = cr("Beast", { cost: "{4}", p: "5", t: "5", keywords: [],
+    text: "{1}, Sacrifice another artifact: Put a +1/+1 counter on this creature. It gains your choice of trample, hexproof, or haste until end of turn." });
+  assert.equal(beast.kw.hexproof, false); assert.equal(beast.kw.trample, false);
+  const lined = cr("Lined", { cost: "{3}", p: "3", t: "3", text: "Flying, hexproof\nWard—Pay 3 life." });
+  assert.equal(lined.kw.flying, true); assert.equal(lined.kw.hexproof, true); assert.ok(lined.ward);
+});

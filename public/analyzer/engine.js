@@ -91,9 +91,17 @@
     if (!f) return null;
     const text = stripReminder(f.oracle_text);
     const t = lc(text);
-    const kw = new Set(card.keywords.map(lc));
-    // Keyword lines only (first line(s) with comma-separated keywords), plus Scryfall's keyword list.
-    const has = (k) => kw.has(k) || new RegExp(`(^|\\n|, )${k}(,|\\n|$)`).test(t);
+    // A keyword counts only on a keyword line: a line of comma-separated keywords such as "Flying, vigilance".
+    // Sentences end with a period, so "It gains your choice of trample, hexproof, or haste until end of turn."
+    // and "This creature has flying as long as ..." don't count. "Ward—Pay 3 life." ends with a period but is a keyword.
+    // Scryfall's keyword list is not used: it also lists keywords a card grants or gains conditionally.
+    const keywordItems = new Set();
+    for (const raw of t.split("\n")) {
+      const line = raw.trim();
+      if (!line || (/\.$/.test(line) && !/^ward\b/.test(line))) continue;
+      for (const item of line.split(/,\s*/)) keywordItems.add(item.trim());
+    }
+    const has = (k) => keywordItems.has(k);
 
     let p = statNum(f.power), tough = statNum(f.toughness);
     let counters = 0;
