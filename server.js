@@ -158,7 +158,8 @@ async function handleApi(req, res, url) {
 
 function serveStatic(req, res, url) {
   let p = decodeURIComponent(url.pathname);
-  if (p === "/") p = "/index.html";
+  if (p.endsWith("/")) p += "index.html";
+  if (p === "/analyzer") { res.writeHead(301, { Location: "/analyzer/" }); return res.end(); }
   const file = path.normalize(path.join(PUBLIC_DIR, p));
   if (!file.startsWith(PUBLIC_DIR)) return send(res, 403, "forbidden", "text/plain");
   fs.readFile(file, (err, data) => {

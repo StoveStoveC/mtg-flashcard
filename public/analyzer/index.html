@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Limited Set Analyzer</title>
+<style>
+  :root {
+    --bg: #14161a; --panel: #1d2026; --panel2: #23272e; --line: #2d313a; --grid: #2a2e36;
+    --text: #e8e9ec; --muted: #9aa0ab; --accent: #5b8def;
+    /* Data colors (dark-mode steps of the validated reference palette) */
+    --sel: #e76624;      /* the selected card */
+    --same: #338ced;     /* same mana value */
+    --other: #5d636e;    /* every other creature (neutral, not a series hue) */
+    --win: #338ced; --trade: #84b9f3; --stall: #5d636e; --lose: #eb6263;
+    --bar-ghost: #30353f;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.45 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+  a { color: var(--accent); }
+  button, input, select { font: inherit; color: inherit; }
+  header { display: flex; align-items: center; gap: 10px; padding: 10px 14px; flex-wrap: wrap;
+    border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 5; }
+  header h1 { font-size: 16px; margin: 0 8px 0 0; font-weight: 600; }
+  .field { background: #2a2e37; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+  .btn { background: #2a2e37; border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; cursor: pointer; text-decoration: none; color: var(--text); }
+  .btn:hover { border-color: #444a56; }
+  .spacer { flex: 1; }
+  .tabs { display: flex; gap: 4px; padding: 8px 14px 0; border-bottom: 1px solid var(--line); background: var(--panel); flex-wrap: wrap; }
+  .tab { padding: 8px 14px; border: 1px solid transparent; border-bottom: none; border-radius: 8px 8px 0 0; cursor: pointer; color: var(--muted); background: none; }
+  .tab[aria-selected="true"] { background: var(--bg); color: var(--text); border-color: var(--line); margin-bottom: -1px; }
+  #status { padding: 8px 14px; color: var(--muted); min-height: 20px; }
+  #status.error { color: var(--lose); }
+  .view[hidden] { display: none !important; }
+  .muted { color: var(--muted); }
+  .small { font-size: 12px; }
+
+  /* Creature view */
+  #creatureView { display: grid; grid-template-columns: 300px 1fr; gap: 0; min-height: calc(100dvh - 140px); }
+  #listPane { border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0;
+    position: sticky; top: 56px; height: calc(100dvh - 56px); align-self: start; }
+  @media (max-width: 860px) { #creatureView { grid-template-columns: 1fr; } #listPane { position: static; height: 40vh; } }
+  #listControls { padding: 10px; display: grid; gap: 8px; border-bottom: 1px solid var(--line); }
+  #listControls .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .chip { position: relative; }
+  .chip input { position: absolute; opacity: 0; pointer-events: none; }
+  .chip span { display: inline-block; min-width: 30px; text-align: center; padding: 3px 8px; border-radius: 999px;
+    border: 1px solid var(--line); background: #2a2e37; cursor: pointer; user-select: none; font-size: 12px; }
+  .chip input:checked + span { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .chip input:focus-visible + span { outline: 2px solid #fff; }
+  #list { overflow-y: auto; flex: 1; min-height: 0; }
+  .item { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 7px 10px; border-bottom: 1px solid #22252c; cursor: pointer; }
+  .item:hover { background: var(--panel2); }
+  .item[aria-current="true"] { background: #263042; }
+  .item .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item .val { font-variant-numeric: tabular-nums; text-align: right; }
+  .item .sub { grid-column: 1 / -1; color: var(--muted); font-size: 12px; }
+
+  #detail { padding: 16px; min-width: 0; }
+  .top { display: grid; grid-template-columns: 220px 1fr; gap: 18px; align-items: start; }
+  @media (max-width: 640px) { .top { grid-template-columns: 1fr; } .top img { max-width: 240px; } }
+  .top img { width: 100%; border-radius: 4.75% / 3.5%; display: block; background: #000; }
+  .cardname { font-size: 20px; font-weight: 600; margin: 0; }
+  .facts { color: var(--muted); margin: 2px 0 12px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+  .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .tile .k { color: var(--muted); font-size: 12px; }
+  .tile .v { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.2; margin-top: 2px; }
+  .tile .s { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  h2 { font-size: 15px; margin: 22px 0 8px; font-weight: 600; }
+  h2 .muted { font-weight: 400; font-size: 12px; margin-left: 6px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 1100px) { .grid2 { grid-template-columns: 1fr; } }
+
+  /* percentile rows */
+  .prow { display: grid; grid-template-columns: 170px 70px 1fr; gap: 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid #262a32; }
+  .prow:last-child { border-bottom: none; }
+  .prow .lbl { color: var(--muted); font-size: 13px; }
+  .prow .num { font-variant-numeric: tabular-nums; text-align: right; }
+  .track { position: relative; height: 26px; }
+  .track .rail { position: absolute; left: 0; right: 0; top: 12px; height: 2px; background: var(--grid); border-radius: 1px; }
+  .track .mid { position: absolute; left: 50%; top: 6px; height: 14px; width: 1px; background: #3a3f49; }
+  .track .dot { position: absolute; top: 7px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; box-shadow: 0 0 0 2px var(--panel); }
+  .track .dot.all { background: var(--other); }
+  .track .dot.same { background: var(--same); }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; color: var(--muted); font-size: 12px; align-items: center; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+  .legend i.sq { border-radius: 2px; }
+
+  /* charts */
+  svg { display: block; width: 100%; height: auto; overflow: visible; }
+  svg text { fill: var(--muted); font-size: 11px; }
+  svg .axis { stroke: var(--grid); stroke-width: 1; }
+  .tip { position: fixed; pointer-events: none; background: #0e1013; border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px;
+    font-size: 12px; z-index: 20; max-width: 280px; box-shadow: 0 6px 18px rgba(0,0,0,.4); }
+  .tip[hidden] { display: none; }
+
+  /* tables / lists */
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid #262a32; vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; position: sticky; top: 0; background: var(--panel); cursor: pointer; white-space: nowrap; }
+  th[aria-sort="ascending"]::after { content: " ▲"; } th[aria-sort="descending"]::after { content: " ▼"; }
+  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  tr.click { cursor: pointer; } tr.click:hover td { background: var(--panel2); }
+  details { margin-top: 10px; }
+  details > summary { cursor: pointer; color: var(--text); padding: 6px 0; }
+  .tag { display: inline-block; padding: 0 6px; border-radius: 4px; font-size: 11px; background: #2a2e37; color: var(--muted); margin-left: 4px; }
+  .out-win { color: var(--win); } .out-trade { color: var(--trade); } .out-lose { color: var(--lose); } .out-stall { color: var(--muted); }
+  .wrap { padding: 16px; }
+  .scroll { max-height: 70vh; overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
+  .oracle { white-space: pre-wrap; color: var(--muted); font-size: 12px; }
+  ul.assume li { margin: 6px 0; }
+  .opts { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; font-size: 13px; }
+  .opts label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Limited Set Analyzer</h1>
+  <select id="setSel" class="field" aria-label="Set"></select>
+  <label class="muted small" for="fmtSel">17lands data</label>
+  <select id="fmtSel" class="field" aria-label="17lands format"></select>
+  <span class="spacer"></span>
+  <a class="btn" href="../">Flash cards</a>
+</header>
+<div class="tabs" role="tablist">
+  <button class="tab" role="tab" data-view="creatureView" aria-selected="true">Creatures</button>
+  <button class="tab" role="tab" data-view="tableView">Set table</button>
+  <button class="tab" role="tab" data-view="removalView">Removal in set</button>
+  <button class="tab" role="tab" data-view="methodView">Method &amp; options</button>
+</div>
+<div id="status"></div>
+
+<section id="creatureView" class="view">
+  <div id="listPane">
+    <div id="listControls">
+      <input id="search" class="field" type="search" placeholder="Search creatures" aria-label="Search creatures">
+      <div class="row" id="colorChips"></div>
+      <div class="row">
+        <label class="muted small" for="sortSel">Sort</label>
+        <select id="sortSel" class="field small">
+          <option value="score">Combat score</option>
+          <option value="diesCheaper">Dies to cheaper (fewest first)</option>
+          <option value="killsPricier">Kills pricier (most first)</option>
+          <option value="remCost">Cheapest removal (highest first)</option>
+          <option value="exposure">Removal exposure (lowest first)</option>
+          <option value="gih">17lands GIH WR</option>
+          <option value="cmc">Mana value</option>
+          <option value="cn">Set number</option>
+        </select>
+      </div>
+    </div>
+    <div id="list" role="listbox" aria-label="Creatures"></div>
+  </div>
+  <div id="detail"></div>
+</section>
+
+<section id="tableView" class="view wrap" hidden></section>
+<section id="removalView" class="view wrap" hidden></section>
+<section id="methodView" class="view wrap" hidden></section>
+<div class="tip" id="tip" hidden></div>
+
+<script src="engine.js"></script>
+<script>
+"use strict";
+const E = window.SetEngine;
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const pct = (x, d = 0) => (x == null ? "–" : (x * 100).toFixed(d) + "%");
+const ord = (x) => (x == null ? "–" : Math.round(x * 100) + "th");
+const store = {
+  get(k, d) { try { const v = localStorage.getItem("sa_" + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem("sa_" + k, JSON.stringify(v)); } catch {} },
+};
+
+const state = {
+  set: null, cards: null, prep: null, analysis: null, ratings: null, selected: null,
+  colors: new Set(), search: "", sort: store.get("sort", "score"),
+  opts: store.get("opts", { includeSweepers: true, includePacify: true, includeSituational: true }),
+  tableSort: { key: "score", dir: -1 },
+};
+
+function setStatus(msg, err) { const s = $("#status"); s.textContent = msg || ""; s.className = err ? "error" : ""; }
+
+// ------------------------------------------------------------ data loading
+async function loadIndex() {
+  try {
+    const r = await fetch("../data/index.json");
+    if (r.ok) return await r.json();
+  } catch {}
+  return [];
+}
+
+async function loadCards(set) {
+  // Prebuilt file (build-cards.js); otherwise fetch the set live from Scryfall.
+  try {
+    const r = await fetch(`../data/cards/${set}.json`);
+    if (r.ok) return (await r.json()).cards;
+  } catch {}
+  setStatus(`No prebuilt data for ${set}; loading from Scryfall…`);
+  let url = `https://api.scryfall.com/cards/search?q=${encodeURIComponent(`set:${set.toLowerCase()} -type:basic`)}&unique=cards&order=set`;
+  const out = [];
+  while (url) {
+    const r = await fetch(url, { headers: { Accept: "application/json" } });
+    if (!r.ok) throw new Error(`Scryfall has no cards for set code "${set}" (${r.status}).`);
+    const d = await r.json();
+    out.push(...d.data.map(E.compactCard));
+    url = d.has_more ? d.next_page : null;
+    await new Promise((res) => setTimeout(res, 120));
+  }
+  return out;
+}
+
+async function loadRatings(set, fmt) {
+  if (!fmt) return null;
+  try {
+    const r = await fetch(`../data/${set}_${fmt}.json`);
+    if (!r.ok) return null;
+    const d = await r.json();
+    const m = new Map();
+    for (const c of d.cards) m.set(c.name, c);
+    return { format: fmt, byName: m, games: d.games };
+  } catch { return null; }
+}
+
+function gihOf(cr) {
+  if (!state.ratings) return null;
+  const c = state.ratings.byName.get(cr.name) || state.ratings.byName.get(cr.front);
+  if (!c || !c.ever_drawn_game_count || c.ever_drawn_game_count < 200) return null;
+  return c.ever_drawn_win_rate;
+}
+
+function analyze() {
+  state.analysis = E.analyzeSet(state.prep, state.opts);
+  // 17lands GIH WR percentile within creatures, if loaded
+  const rs = state.analysis.results;
+  for (const r of rs) r.gih = gihOf(r.cr);
+  for (const r of rs) {
+    r.pct.gih = { all: E.percentile(rs.map((o) => o.gih), r.gih), same: E.percentile(rs.filter((o) => o.cr.cmc === r.cr.cmc).map((o) => o.gih), r.gih) };
+  }
+}
+
+async function selectSet(set, fmt) {
+  state.set = set;
+  store.set("set", set);
+  setStatus(`Loading ${set}…`);
+  try {
+    const [cards, ratings] = await Promise.all([loadCards(set), loadRatings(set, fmt)]);
+    state.cards = cards;
+    state.ratings = ratings;
+    state.prep = E.prepareSet(cards);
+    analyze();
+    const fromHash = new URLSearchParams(location.hash.slice(1)).get("card");
+    const res = state.analysis.results;
+    state.selected = res.find((r) => r.cr.name === fromHash) || res.find((r) => r.cr.name === store.get("card_" + set)) ||
+      [...res].filter((r) => r.combatOk).sort((a, b) => a.cr.cn - b.cr.cn)[0] || res[0] || null;
+    const n = state.analysis.results.length, rem = state.analysis.counted.length;
+    setStatus(`${set}: ${cards.length} cards · ${n} creatures · ${rem} removal effects counted` +
+      (ratings ? ` · 17lands ${ratings.format}: ${ratings.games.toLocaleString()} games` : ""));
+    renderAll();
+  } catch (e) {
+    setStatus(e.message || String(e), true);
+  }
+}
+
+// ------------------------------------------------------------ list
+const sorters = {
+  score: (r) => (r.combatOk ? -r.all.score : 9),
+  diesCheaper: (r) => (r.combatOk ? r.diesToCheaper.length / Math.max(1, r.cheaperPool) : 9),
+  killsPricier: (r) => (r.combatOk ? -r.killsPricier.length / Math.max(1, r.pricierPool) : 9),
+  remCost: (r) => -(r.removal.cheapest ? r.removal.cheapest.cost : 99),
+  exposure: (r) => (r.removal.exposureW == null ? 9 : r.removal.exposureW),
+  gih: (r) => (r.gih == null ? 9 : -r.gih),
+  cmc: (r) => r.cr.cmc,
+  cn: (r) => Number.parseInt(r.cr.cn, 10) || 0,
+};
+const sortValue = {
+  score: (r) => (r.combatOk ? fmtScore(r.all.score) : "n/a"),
+  diesCheaper: (r) => (r.combatOk ? `${r.diesToCheaper.length}/${r.cheaperPool}` : "n/a"),
+  killsPricier: (r) => (r.combatOk ? `${r.killsPricier.length}/${r.pricierPool}` : "n/a"),
+  remCost: (r) => (r.removal.cheapest ? `${r.removal.cheapest.cost} mana` : "none"),
+  exposure: (r) => pct(r.removal.exposureW),
+  gih: (r) => pct(r.gih, 1),
+  cmc: (r) => `MV ${r.cr.cmc}`,
+  cn: (r) => `#${r.cr.cn}`,
+};
+const fmtScore = (x) => (x == null ? "–" : (x >= 0 ? "+" : "") + Math.round(x * 100));
+
+function visibleResults() {
+  const q = state.search.trim().toLowerCase();
+  return state.analysis.results.filter((r) => {
+    if (q && !r.cr.name.toLowerCase().includes(q)) return false;
+    if (state.colors.size) {
+      const cs = r.cr.colors.length ? r.cr.colors : ["C"];
+      if (state.colors.has("M")) { if (cs.length < 2) return false; }
+      else if (![...state.colors].some((c) => cs.includes(c))) return false;
+    }
+    return true;
+  });
+}
+
+function renderList() {
+  const key = state.sort;
+  const rows = visibleResults().sort((a, b) => sorters[key](a) - sorters[key](b) || a.cr.cmc - b.cr.cmc || a.cr.name.localeCompare(b.cr.name));
+  $("#list").innerHTML = rows.map((r) => `
+    <div class="item" role="option" data-name="${esc(r.cr.name)}" aria-current="${r === state.selected}">
+      <span class="nm">${esc(r.cr.front)}</span><span class="val">${esc(sortValue[key](r))}</span>
+      <span class="sub">MV ${r.cr.cmc} · ${r.cr.power ?? "*"}/${r.cr.toughness ?? "*"} · ${esc(r.cr.colors.join("") || "C")} · ${esc(r.cr.rarity)}</span>
+    </div>`).join("") || `<div class="muted" style="padding:12px">No creatures match.</div>`;
+}
+
+// ------------------------------------------------------------ detail
+function kwList(cr) {
+  const names = { flying: "Flying", reach: "Reach", firstStrike: "First strike", doubleStrike: "Double strike", deathtouch: "Deathtouch",
+    indestructible: "Indestructible", menace: "Menace", trample: "Trample", defender: "Defender", hexproof: "Hexproof",
+    unblockable: "Can't be blocked", cantBlock: "Can't block", vigilance: "Vigilance", lifelink: "Lifelink", haste: "Haste" };
+  const out = Object.keys(names).filter((k) => cr.kw[k]).map((k) => names[k]);
+  if (cr.ward) out.push(cr.ward.text);
+  if (cr.protFrom.length) out.push("Protection from " + cr.protFrom.join("/"));
+  return out;
+}
+
+function renderDetail() {
+  const r = state.selected;
+  const el = $("#detail");
+  if (!r) { el.innerHTML = `<p class="muted">Pick a creature.</p>`; return; }
+  const cr = r.cr;
+  store.set("card_" + state.set, cr.name);
+  history.replaceState(null, "", `#set=${encodeURIComponent(state.set)}&card=${encodeURIComponent(cr.name)}`);
+  const sameN = state.analysis.results.filter((o) => o.cr.cmc === cr.cmc).length;
+  const rem = r.removal;
+  const cheapest = rem.cheapest;
+  const gih = r.gih;
+  const stats = cr.power == null ? `${cr.printed} (variable)` : `${cr.power}/${cr.toughness}` + (cr.counters ? ` (printed ${cr.printed} + ${cr.counters} counter${cr.counters > 1 ? "s" : ""})` : "");
+
+  el.innerHTML = `
+    <div class="top">
+      <div>${cr.img ? `<img src="${esc(cr.img)}" alt="${esc(cr.name)}" loading="lazy">` : ""}</div>
+      <div>
+        <h2 class="cardname" style="margin:0">${esc(cr.name)}</h2>
+        <div class="facts">MV ${cr.cmc} · ${esc(stats)} · ${esc(cr.types)} · ${esc(cr.rarity)}${kwList(cr).length ? " · " + esc(kwList(cr).join(", ")) : ""}</div>
+        ${!r.combatOk ? `<p class="muted">Power or toughness is variable (*), so combat numbers are not computed for this card.</p>` : ""}
+        <div class="tiles">
+          ${tile("Dies to cheaper creatures", r.combatOk ? `${r.diesToCheaper.length}` : "–", r.combatOk ? `of ${r.cheaperPool} with lower MV (${pct(r.diesToCheaper.length / Math.max(1, r.cheaperPool))})` : "")}
+          ${tile("Kills pricier creatures", r.combatOk ? `${r.killsPricier.length}` : "–", r.combatOk ? `of ${r.pricierPool} with higher MV (${pct(r.killsPricier.length / Math.max(1, r.pricierPool))})` : "")}
+          ${tile("Cheapest removal it dies to", cheapest ? `${cheapest.cost} mana` : "none", cheapest ? `${esc(cheapest.r.card)}${cheapest.r.rarity !== "common" && rem.cheapestCommon ? ` · cheapest common: ${rem.cheapestCommon.cost} (${esc(rem.cheapestCommon.r.card)})` : ""}` : "no counted removal answers it")}
+          ${tile("Removal that answers it", `${rem.hits.length} of ${rem.pool}`, `${pct(rem.exposureW)} weighted by how often each rarity is opened`)}
+          ${tile("Combat score", r.combatOk ? fmtScore(r.all.score) : "–", r.combatOk ? `kills ${pct(r.all.killPct)} of creatures, dies to ${pct(r.all.diePct)}` : "")}
+          ${state.ratings ? tile(`17lands GIH WR (${esc(state.ratings.format)})`, gih == null ? "–" : pct(gih, 1), gih == null ? "not enough games" : `${ord(r.pct.gih.all)} percentile of creatures`) : ""}
+        </div>
+      </div>
+    </div>
+
+    <h2>How it stacks up <span class="muted">percentile: 100th = best in set. Gray = all creatures, blue = same mana value (${sameN} creatures)</span></h2>
+    <div class="panel">${percentileRows(r)}</div>
+
+    <div class="grid2">
+      <div>
+        <h2>Combat score vs. mana value <span class="muted">every creature in the set; click a dot to open it</span></h2>
+        <div class="panel">${scatter(r)}
+          <div class="legend" style="margin-top:6px"><span><i style="background:var(--sel)"></i>${esc(cr.front)}</span><span><i style="background:var(--same)"></i>Same mana value</span><span><i style="background:var(--other)"></i>Other creatures</span></div>
+        </div>
+      </div>
+      <div>
+        <h2>One-on-one outcomes <span class="muted">this creature against each other creature</span></h2>
+        <div class="panel">${outcomeBars(r)}
+          <div class="legend" style="margin-top:8px"><span><i class="sq" style="background:var(--win)"></i>Kills it, survives</span><span><i class="sq" style="background:var(--trade)"></i>Trade</span><span><i class="sq" style="background:var(--stall)"></i>Neither dies</span><span><i class="sq" style="background:var(--lose)"></i>Dies, it survives</span></div>
+        </div>
+        <h2>Removal ladder <span class="muted">removal effects in the set that answer it, by mana spent</span></h2>
+        <div class="panel">${removalLadder(r)}
+          <div class="legend" style="margin-top:8px"><span><i class="sq" style="background:var(--lose)"></i>Answers it</span><span><i class="sq" style="background:var(--bar-ghost)"></i>Doesn't (restriction, too little damage, hexproof…)</span></div>
+        </div>
+      </div>
+    </div>
+
+    <h2>Evasion</h2>
+    <div class="panel small">${evasionText(r)}</div>
+
+    <h2>Details</h2>
+    ${matchList("Dies to cheaper creatures", r.diesToCheaper, true)}
+    ${matchList("Kills more expensive creatures", r.killsPricier, false)}
+    ${matchList("Same mana value: all matchups", r.vs.filter((v) => v.other.cmc === cr.cmc).sort((a, b) => outRank(a) - outRank(b)), false)}
+    <details><summary>Removal that answers it (${rem.hits.length})</summary>${removalHitsTable(r)}</details>
+    <details><summary>Removal that doesn't, and why (${rem.pool - rem.hits.length})</summary>${removalMissTable(r)}</details>
+    <details><summary>Oracle text</summary><div class="oracle">${esc(cr.oracle)}</div></details>
+  `;
+  bindChartHover(el);
+}
+
+const outRank = (v) => ({ win: 0, trade: 1, stall: 2, lose: 3 }[v.outcome]);
+function tile(k, v, s) { return `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s || ""}</div></div>`; }
+
+function percentileRows(r) {
+  const rows = [
+    ["Combat score", "score", r.combatOk ? fmtScore(r.all.score) : "–", false],
+    ["Kills (share of creatures)", "killPct", pct(r.all.killPct), false],
+    ["Survives (share it doesn't die to)", "diePct", r.combatOk ? pct(1 - r.all.diePct) : "–", true],
+    ["Power", "power", r.cr.power ?? "*", false],
+    ["Toughness", "toughness", r.cr.toughness ?? "*", false],
+    ["Removal resistance", "exposure", r.removal.exposureW == null ? "–" : pct(1 - r.removal.exposureW), true],
+  ];
+  if (state.ratings) rows.push(["17lands GIH WR", "gih", pct(r.gih, 1), false]);
+  return rows.map(([label, key, val, invert]) => {
+    const p = r.pct[key] || {};
+    const f = (x) => (x == null ? null : invert ? 1 - x : x);
+    const a = f(p.all), s = f(p.same);
+    const dot = (x, cls, what) => (x == null ? "" : `<span class="dot ${cls}" style="left:${(x * 100).toFixed(1)}%" data-tip="${esc(`${what}: ${ord(x)} percentile`)}"></span>`);
+    return `<div class="prow"><span class="lbl">${label}</span><span class="num">${esc(val)}</span>
+      <div class="track"><span class="rail"></span><span class="mid"></span>${dot(a, "all", "All creatures")}${dot(s, "same", `Mana value ${r.cr.cmc}`)}</div></div>`;
+  }).join("") + `<div class="legend" style="margin-top:6px"><span><i style="background:var(--other)"></i>vs. all creatures</span><span><i style="background:var(--same)"></i>vs. same mana value</span><span>Left = worst in set · middle line = median · right = best</span></div>`;
+}
+
+// Scatter: x = mana value (jittered), y = combat score
+function scatter(sel) {
+  const W = 520, H = 300, m = { l: 36, r: 12, t: 10, b: 30 };
+  const pts = state.analysis.results.filter((r) => r.combatOk);
+  const maxMv = Math.min(10, Math.max(7, ...pts.map((r) => r.cr.cmc)));
+  const x = (mv) => m.l + (Math.min(mv, maxMv) / maxMv) * (W - m.l - m.r);
+  const y = (s) => m.t + ((1 - s) / 2) * (H - m.t - m.b);
+  const jitter = (name) => { let h = 0; for (const c of name) h = (h * 31 + c.charCodeAt(0)) | 0; return ((h % 1000) / 1000) * 14 - 7; };
+  let g = "";
+  for (const s of [-1, -0.5, 0, 0.5, 1]) g += `<line class="axis" x1="${m.l}" x2="${W - m.r}" y1="${y(s)}" y2="${y(s)}"/><text x="${m.l - 6}" y="${y(s) + 4}" text-anchor="end">${fmtScore(s)}</text>`;
+  for (let mv = 0; mv <= maxMv; mv++) g += `<text x="${x(mv)}" y="${H - 10}" text-anchor="middle">${mv}${mv === maxMv && maxMv < 16 ? "+" : ""}</text>`;
+  g += `<text x="${(m.l + W - m.r) / 2}" y="${H + 4}" text-anchor="middle">Mana value</text>`;
+  // band for same MV
+  g += `<rect x="${x(sel.cr.cmc) - 11}" y="${m.t}" width="22" height="${H - m.t - m.b}" fill="#338ced" opacity="0.08" rx="4"/>`;
+  const order = [...pts].sort((a, b) => (a === sel) - (b === sel) || (a.cr.cmc === sel.cr.cmc) - (b.cr.cmc === sel.cr.cmc));
+  for (const r of order) {
+    const isSel = r === sel, same = r.cr.cmc === sel.cr.cmc;
+    const cx = x(r.cr.cmc) + (isSel ? 0 : jitter(r.cr.name)), cy = y(r.all.score);
+    const fill = isSel ? "var(--sel)" : same ? "var(--same)" : "var(--other)";
+    const tip = `${r.cr.front} · MV ${r.cr.cmc} · ${r.cr.power}/${r.cr.toughness} · score ${fmtScore(r.all.score)}`;
+    g += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${isSel ? 7 : 4.5}" fill="${fill}" stroke="var(--panel)" stroke-width="2" data-tip="${esc(tip)}" data-card="${esc(r.cr.name)}" style="cursor:pointer"/>`;
+  }
+  g += `<text x="${x(sel.cr.cmc) + 10}" y="${y(sel.all.score) - 10}" style="fill:var(--text)">${esc(sel.cr.front)}</text>`;
+  return `<svg viewBox="0 0 ${W} ${H + 8}" role="img" aria-label="Scatter of combat score by mana value">${g}</svg>
+    <div class="small muted">Combat score = share of creatures it kills minus share it dies to, one-on-one (from −100 to +100).</div>`;
+}
+
+function outcomeBars(r) {
+  if (!r.combatOk) return `<p class="muted">Not computed (variable power/toughness).</p>`;
+  const rows = [["All creatures", r.all], [`Mana value ${r.cr.cmc}`, r.same]];
+  const W = 520, rowH = 34, lab = 110, barW = W - lab - 10;
+  let g = "";
+  rows.forEach(([name, c], i) => {
+    const y0 = i * rowH + 6;
+    g += `<text x="0" y="${y0 + 15}" style="fill:var(--text)">${esc(name)}</text>`;
+    if (!c.n) { g += `<text x="${lab}" y="${y0 + 15}">no other creatures</text>`; return; }
+    let x0 = lab;
+    for (const k of ["win", "trade", "stall", "lose"]) {
+      const w = (c[k] / c.n) * barW;
+      if (w <= 0) continue;
+      const label = { win: "Kills it, survives", trade: "Trade", stall: "Neither dies", lose: "Dies, it survives" }[k];
+      g += `<rect x="${x0.toFixed(1)}" y="${y0}" width="${Math.max(0, w - 2).toFixed(1)}" height="20" rx="3" fill="var(--${k})" data-tip="${esc(`${name}: ${label} ${c[k]} of ${c.n} (${pct(c[k] / c.n)})`)}"/>`;
+      if (w > 34) g += `<text x="${(x0 + w / 2 - 1).toFixed(1)}" y="${y0 + 14}" text-anchor="middle" style="fill:#0e1013;font-weight:600">${Math.round((c[k] / c.n) * 100)}%</text>`;
+      x0 += w;
+    }
+  });
+  return `<svg viewBox="0 0 ${W} ${rows.length * rowH + 6}" role="img" aria-label="Combat outcome shares">${g}</svg>`;
+}
+
+function removalLadder(r) {
+  const counted = state.analysis.counted;
+  if (!counted.length) return `<p class="muted">No removal parsed in this set.</p>`;
+  const hitsByCost = new Map(), allByCost = new Map();
+  const bucket = (c) => Math.min(7, Math.max(0, c));
+  // Each effect sits at the mana it takes to answer THIS creature (X and ward included); misses sit at their base cost.
+  const hitCost = new Map(r.removal.hits.map((h) => [h.r, h.cost]));
+  for (const x of counted) {
+    const hit = hitCost.has(x), b = bucket(hit ? hitCost.get(x) : x.cost);
+    allByCost.set(b, (allByCost.get(b) || 0) + 1);
+    if (hit) hitsByCost.set(b, (hitsByCost.get(b) || 0) + 1);
+  }
+  const W = 520, H = 170, m = { l: 26, r: 8, t: 16, b: 24 };
+  const max = Math.max(1, ...allByCost.values());
+  const bw = (W - m.l - m.r) / 8;
+  const yv = (v) => H - m.b - (v / max) * (H - m.t - m.b);
+  let g = `<line class="axis" x1="${m.l}" x2="${W - m.r}" y1="${H - m.b}" y2="${H - m.b}"/>`;
+  for (let c = 0; c <= 7; c++) {
+    const all = allByCost.get(c) || 0, hit = hitsByCost.get(c) || 0;
+    const cx = m.l + c * bw + bw / 2, w = Math.min(24, bw - 8);
+    const lbl = c === 7 ? "7+" : String(c);
+    g += `<text x="${cx}" y="${H - 8}" text-anchor="middle">${lbl}</text>`;
+    if (all) {
+      g += barPath(cx - w / 2, yv(all), w, H - m.b - yv(all), "var(--bar-ghost)", `${all} removal effect${all > 1 ? "s" : ""} cost ${lbl}; ${hit} answer it`);
+      if (hit) g += barPath(cx - w / 2, yv(hit), w, H - m.b - yv(hit), "var(--lose)", `${hit} of ${all} at cost ${lbl} answer it`);
+      g += `<text x="${cx}" y="${yv(all) - 4}" text-anchor="middle" style="fill:var(--text)">${hit}/${all}</text>`;
+    }
+  }
+  g += `<text x="${(m.l + W - m.r) / 2}" y="${H + 8}" text-anchor="middle">Mana needed to answer it (X spells: base + X needed; ward included). Effects that miss sit at their base cost</text>`;
+  return `<svg viewBox="0 0 ${W} ${H + 12}" role="img" aria-label="Removal by cost">${g}</svg>`;
+}
+// Column with 4px rounded top, square base
+function barPath(x, y, w, h, fill, tip) {
+  if (h <= 0) return "";
+  const r = Math.min(4, h, w / 2);
+  const d = `M${x},${y + h} V${y + r} Q${x},${y} ${x + r},${y} H${x + w - r} Q${x + w},${y} ${x + w},${y + r} V${y + h} Z`;
+  return `<path d="${d}" fill="${fill}" data-tip="${esc(tip)}"/>`;
+}
+
+function evasionText(r) {
+  const cr = r.cr, e = r.evasion;
+  if (!r.combatOk) return "Not computed.";
+  const lines = [];
+  lines.push(`<b>${e.blockers}</b> of ${e.pool} other creatures can block it alone${cr.kw.menace ? " (menace: needs two blockers, so none alone)" : ""}${cr.kw.flying ? " (flying: only flyers and reach)" : ""}.`);
+  if (e.blockers) lines.push(`Of those blockers, <b>${e.badBlocks}</b> kill it and <b>${e.goodBlocks}</b> die without killing it.`);
+  const canBlockFlyers = cr.kw.flying || cr.kw.reach;
+  const flyers = r.vs.filter((v) => v.other.kw.flying).length;
+  lines.push(canBlockFlyers ? `It can block the set's ${flyers} other flyers.` : `It can't block the set's ${flyers} other flyers.`);
+  return lines.join(" ");
+}
+
+function matchList(title, list, showOutcome, open) {
+  const rows = list.map((v) => `<tr class="click" data-card="${esc(v.other.name)}"><td>${esc(v.other.front)}</td><td class="n">${v.other.cmc}</td><td class="n">${v.other.power}/${v.other.toughness}</td>
+    <td class="out-${v.outcome}">${{ win: "Kills it, survives", trade: "Trade", stall: "Neither dies", lose: "Dies, it survives" }[v.outcome]}</td><td class="muted">${esc(kwList(v.other).join(", "))}</td></tr>`).join("");
+  return `<details${open ? " open" : ""}><summary>${title} (${list.length})</summary>${list.length ? `<table><thead><tr><th>Creature</th><th class="n">MV</th><th class="n">P/T</th><th>Result for ${esc(state.selected.cr.front)}</th><th>Keywords</th></tr></thead><tbody>${rows}</tbody></table>` : `<p class="muted">None.</p>`}</details>`;
+}
+
+function removalHitsTable(r) {
+  if (!r.removal.hits.length) return `<p class="muted">None.</p>`;
+  return `<table><thead><tr><th class="n">Cost</th><th>Card</th><th>Rarity</th><th>Parsed as</th></tr></thead><tbody>${r.removal.hits.map((h) =>
+    `<tr><td class="n">${h.cost}${h.xNeeded ? ` <span class="tag">X=${h.xNeeded}</span>` : ""}</td><td>${esc(h.r.card)}${h.r.fromOtherFace ? ` <span class="tag">${esc(h.r.face)}</span>` : ""}</td><td>${esc(h.r.rarity)}</td>
+     <td>${esc(E.describeRemoval(h.r))}${h.wardNote ? ` <span class="tag">${esc(h.wardNote)} also applies</span>` : ""}</td></tr>`).join("")}</tbody></table>`;
+}
+function removalMissTable(r) {
+  const hit = new Set(r.removal.hits.map((h) => h.r));
+  const misses = state.analysis.counted.filter((x) => !hit.has(x)).map((x) => ({ x, why: E.removalVs(x, r.cr).why }));
+  if (!misses.length) return `<p class="muted">None.</p>`;
+  const why = { restriction: "restriction doesn't match", indestructible: "indestructible", hexproof: "hexproof", protection: "protection",
+    "not enough damage": "not enough damage", "not enough": "not enough", "unknown toughness": "variable toughness" };
+  return `<table><thead><tr><th class="n">Cost</th><th>Card</th><th>Parsed as</th><th>Why not</th></tr></thead><tbody>${misses.sort((a, b) => a.x.cost - b.x.cost).map(({ x, why: w }) =>
+    `<tr><td class="n">${x.cost}</td><td>${esc(x.card)}</td><td>${esc(E.describeRemoval(x))}</td><td class="muted">${esc(why[w] || w)}</td></tr>`).join("")}</tbody></table>`;
+}
+
+// ------------------------------------------------------------ set table
+const tableCols = [
+  { key: "name", label: "Creature", get: (r) => r.cr.front, fmt: (v) => esc(v), text: true },
+  { key: "cmc", label: "MV", get: (r) => r.cr.cmc },
+  { key: "pt", label: "P/T", get: (r) => (r.combatOk ? r.cr.power + r.cr.toughness / 100 : null), fmt: (_, r) => `${r.cr.power ?? "*"}/${r.cr.toughness ?? "*"}` },
+  { key: "colors", label: "Color", get: (r) => r.cr.colors.join("") || "C", text: true },
+  { key: "rarity", label: "Rarity", get: (r) => r.cr.rarity, text: true },
+  { key: "score", label: "Combat score", get: (r) => (r.combatOk ? r.all.score : null), fmt: (v) => fmtScore(v) },
+  { key: "sameScore", label: "Score at MV", get: (r) => (r.combatOk ? r.same.score : null), fmt: (v) => fmtScore(v) },
+  { key: "dc", label: "Dies to cheaper", get: (r) => (r.combatOk ? r.diesToCheaper.length : null), fmt: (v, r) => (v == null ? "–" : `${v}/${r.cheaperPool}`) },
+  { key: "kp", label: "Kills pricier", get: (r) => (r.combatOk ? r.killsPricier.length : null), fmt: (v, r) => (v == null ? "–" : `${v}/${r.pricierPool}`) },
+  { key: "rem", label: "Cheapest removal", get: (r) => (r.removal.cheapest ? r.removal.cheapest.cost : 99), fmt: (v, r) => (r.removal.cheapest ? `${v} · ${esc(r.removal.cheapest.r.card)}` : "none") },
+  { key: "exp", label: "Removal exposure", get: (r) => r.removal.exposureW, fmt: (v) => pct(v) },
+  { key: "gih", label: "GIH WR", get: (r) => r.gih, fmt: (v) => pct(v, 1) },
+];
+function renderTable() {
+  const { key, dir } = state.tableSort;
+  const col = tableCols.find((c) => c.key === key);
+  const rows = visibleResults().sort((a, b) => {
+    const va = col.get(a), vb = col.get(b);
+    if (va == null && vb == null) return 0; if (va == null) return 1; if (vb == null) return -1;
+    return (col.text ? String(va).localeCompare(String(vb)) : va - vb) * dir;
+  });
+  const cols = tableCols.filter((c) => c.key !== "gih" || state.ratings);
+  $("#tableView").innerHTML = `<p class="muted small">Uses the color and search filters from the Creatures tab. Click a column to sort, a row to open the creature. "Score at MV" is the combat score against creatures of the same mana value only.</p>
+    <div class="scroll"><table><thead><tr>${cols.map((c) => `<th data-key="${c.key}" class="${c.text ? "" : "n"}" ${c.key === key ? `aria-sort="${dir > 0 ? "ascending" : "descending"}"` : ""}>${c.label}</th>`).join("")}</tr></thead>
+    <tbody>${rows.map((r) => `<tr class="click" data-card="${esc(r.cr.name)}">${cols.map((c) => { const v = c.get(r); return `<td class="${c.text ? "" : "n"}">${c.fmt ? c.fmt(v, r) : esc(v == null ? "–" : v)}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div>`;
+}
+
+// ------------------------------------------------------------ removal tab
+function renderRemoval() {
+  const all = state.analysis.removal.slice().sort((a, b) => a.cost - b.cost || a.card.localeCompare(b.card));
+  const creatures = state.analysis.results;
+  const counted = new Set(state.analysis.counted);
+  const rows = all.map((x) => {
+    const n = counted.has(x) ? creatures.filter((r) => E.removalVs(x, r.cr).kills).length : null;
+    return `<tr><td class="n">${x.cost}</td><td>${esc(x.card)}${x.fromOtherFace ? ` <span class="tag">${esc(x.face)}</span>` : ""}</td><td>${esc(x.rarity)}</td><td>${esc(x.colors.join("") || "C")}</td>
+      <td>${esc(E.describeRemoval(x))}${!counted.has(x) ? ` <span class="tag">not counted</span>` : ""}</td>
+      <td class="n">${n == null ? "–" : `${n}/${creatures.length}`}</td><td class="oracle">${esc(x.text)}</td></tr>`;
+  }).join("");
+  const un = state.prep.unparsed.map((u) => `<tr><td class="n">${u.cmc}</td><td>${esc(u.card)}</td><td class="oracle">${esc(u.text)}</td></tr>`).join("");
+  $("#removalView").innerHTML = `
+    <p class="muted small">Every removal effect the parser found. "Not counted" effects (fight, bite, edict, bounce, conditional, or turned off in Options) are listed but don't count toward "dies to" numbers. "Creatures answered" is how many creatures in the set it removes.</p>
+    <div class="scroll"><table><thead><tr><th class="n">Cost</th><th>Card</th><th>Rarity</th><th>Color</th><th>Parsed as</th><th class="n">Creatures answered</th><th>Text</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <h2>Possible removal the parser did not recognize (${state.prep.unparsed.length})</h2>
+    <p class="muted small">Cards whose text contains removal-like wording but produced no removal effect. Many are correct to skip (they target your own creatures, artifacts, or cards in graveyards). The rest are parser gaps.</p>
+    ${un ? `<div class="scroll"><table><thead><tr><th class="n">MV</th><th>Card</th><th>Text</th></tr></thead><tbody>${un}</tbody></table></div>` : `<p class="muted">None.</p>`}`;
+}
+
+function renderMethod() {
+  const o = state.opts;
+  $("#methodView").innerHTML = `
+    <h2 style="margin-top:0">Options</h2>
+    <div class="panel opts">
+      <label><input type="checkbox" data-opt="includeSweepers" ${o.includeSweepers ? "checked" : ""}> Count sweepers (damage/destroy to all creatures)</label>
+      <label><input type="checkbox" data-opt="includePacify" ${o.includePacify ? "checked" : ""}> Count "can't attack or block" auras</label>
+      <label><input type="checkbox" data-opt="includeSituational" ${o.includeSituational ? "checked" : ""}> Count situational removal (only attacking/blocking/tapped)</label>
+    </div>
+    <h2>Definitions</h2>
+    <ul class="assume">
+      <li><b>Dies to cheaper creatures</b>: other creatures in the set with lower mana value whose one-on-one combat damage kills this creature (whether or not they also die).</li>
+      <li><b>Kills pricier creatures</b>: other creatures with higher mana value that this creature kills one-on-one (whether or not it also dies). This is the app's reading of "trades up".</li>
+      <li><b>Combat score</b>: (creatures it kills − creatures that kill it) ÷ creatures compared. +100 kills everything and dies to nothing; −100 the reverse.</li>
+      <li><b>Cheapest removal it dies to</b>: the lowest-cost counted removal effect in the set that removes it, after restrictions, toughness, hexproof, ward and indestructible.</li>
+      <li><b>Removal exposure</b>: share of the set's counted removal effects that answer it, weighted by rarity (common 10, uncommon 3, rare 0.7, mythic 0.15 per card). These weights are an approximation of how often each rarity is opened, not official collation numbers.</li>
+      <li><b>Percentile</b>: share of creatures this one is better than (ties count half), among all creatures with that number, and among creatures with the same mana value.</li>
+      <li><b>17lands GIH WR</b>: win rate in games where the card was drawn or in the opening hand, from 17lands' public data. Shown only with 200+ such games. It is the only number here measured from real games; the rest is computed from card text.</li>
+    </ul>
+    <h2>Assumptions and limits</h2>
+    <ul class="assume">${E.ASSUMPTIONS.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>
+    <p class="muted small">Card data: <a href="https://scryfall.com">Scryfall</a>. Win rates: <a href="https://www.17lands.com/public_datasets">17lands public datasets</a>. Not affiliated with Scryfall, 17lands or Wizards of the Coast.</p>`;
+}
+
+function renderAll() {
+  renderList(); renderDetail();
+  const active = $(".tab[aria-selected=true]").dataset.view;
+  if (active === "tableView") renderTable();
+  if (active === "removalView") renderRemoval();
+  if (active === "methodView") renderMethod();
+}
+
+// ------------------------------------------------------------ interaction
+const tipEl = $("#tip");
+function bindChartHover(root) {
+  root.querySelectorAll("[data-tip]").forEach((n) => {
+    n.addEventListener("pointerenter", (e) => { tipEl.textContent = n.dataset.tip; tipEl.hidden = false; moveTip(e); });
+    n.addEventListener("pointermove", moveTip);
+    n.addEventListener("pointerleave", () => { tipEl.hidden = true; });
+  });
+}
+function moveTip(e) {
+  const x = Math.min(window.innerWidth - tipEl.offsetWidth - 8, e.clientX + 12);
+  tipEl.style.left = x + "px"; tipEl.style.top = (e.clientY + 14) + "px";
+}
+function openCard(name) {
+  const r = state.analysis.results.find((x) => x.cr.name === name);
+  if (!r) return;
+  state.selected = r;
+  tipEl.hidden = true;
+  selectTab("creatureView");
+  renderList(); renderDetail();
+  $("#detail").scrollIntoView({ block: "start", behavior: "smooth" });
+  const item = $(`#list .item[aria-current="true"]`); if (item) item.scrollIntoView({ block: "nearest" });
+}
+function selectTab(id) {
+  document.querySelectorAll(".tab").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.view === id)));
+  document.querySelectorAll(".view").forEach((v) => (v.hidden = v.id !== id));
+  if (!state.analysis) return;
+  if (id === "tableView") { renderTable(); bindChartHover($("#tableView")); }
+  if (id === "removalView") renderRemoval();
+  if (id === "methodView") renderMethod();
+}
+
+document.addEventListener("click", (e) => {
+  const tab = e.target.closest(".tab"); if (tab) return selectTab(tab.dataset.view);
+  const item = e.target.closest("#list .item"); if (item) return openCard(item.dataset.name);
+  const th = e.target.closest("#tableView th[data-key]");
+  if (th) { const k = th.dataset.key; state.tableSort = { key: k, dir: state.tableSort.key === k ? -state.tableSort.dir : (tableCols.find((c) => c.key === k).text ? 1 : -1) }; return renderTable(); }
+  const row = e.target.closest("[data-card]"); if (row) return openCard(row.dataset.card);
+});
+$("#search").addEventListener("input", (e) => { state.search = e.target.value; renderList(); if (!$("#tableView").hidden) renderTable(); });
+$("#sortSel").addEventListener("change", (e) => { state.sort = e.target.value; store.set("sort", state.sort); renderList(); });
+$("#methodView").addEventListener("change", (e) => {
+  const k = e.target.dataset.opt; if (!k) return;
+  state.opts[k] = e.target.checked; store.set("opts", state.opts);
+  const name = state.selected && state.selected.cr.name;
+  analyze();
+  state.selected = state.analysis.results.find((r) => r.cr.name === name) || state.analysis.results[0];
+  renderList(); renderDetail();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.target.matches("input, select, textarea") || $("#creatureView").hidden) return;
+  if (e.key !== "ArrowDown" && e.key !== "ArrowUp" && e.key !== "j" && e.key !== "k") return;
+  const items = [...document.querySelectorAll("#list .item")];
+  const i = items.findIndex((n) => n.getAttribute("aria-current") === "true");
+  const next = items[Math.max(0, Math.min(items.length - 1, i + (e.key === "ArrowDown" || e.key === "j" ? 1 : -1)))];
+  if (next) { e.preventDefault(); openCard(next.dataset.name); }
+});
+
+// color chips
+$("#colorChips").innerHTML = [["W", "W"], ["U", "U"], ["B", "B"], ["R", "R"], ["G", "G"], ["C", "C"], ["M", "Multi"]].map(([c, l]) =>
+  `<label class="chip"><input type="checkbox" value="${c}"><span>${l}</span></label>`).join("");
+$("#colorChips").addEventListener("change", (e) => {
+  const v = e.target.value;
+  if (e.target.checked) { if (v === "M") state.colors.clear(); else state.colors.delete("M"); state.colors.add(v); } else state.colors.delete(v);
+  document.querySelectorAll("#colorChips input").forEach((i) => (i.checked = state.colors.has(i.value)));
+  renderList(); if (!$("#tableView").hidden) renderTable();
+});
+$("#sortSel").value = state.sort;
+
+// ------------------------------------------------------------ start
+(async () => {
+  const index = await loadIndex();
+  const hash = new URLSearchParams(location.hash.slice(1));
+  const sets = index.map((x) => ({ set: x.set, name: x.name, formats: x.formats || [] }));
+  const want = (hash.get("set") || store.get("set", "") || (sets[0] && sets[0].set) || "").toUpperCase();
+  if (want && !sets.some((s) => s.set === want)) sets.unshift({ set: want, name: null, formats: [] });
+  $("#setSel").innerHTML = sets.map((s) => `<option value="${esc(s.set)}">${esc(s.name ? `${s.name} (${s.set})` : s.set)}</option>`).join("") +
+    `<option value="__other">Other set code…</option>`;
+  const fillFormats = (set) => {
+    const s = sets.find((x) => x.set === set);
+    const fmts = s ? s.formats : [];
+    const prefer = store.get("fmt", "PremierDraft");
+    $("#fmtSel").innerHTML = `<option value="">None</option>` + fmts.map((f) => `<option>${esc(f)}</option>`).join("");
+    $("#fmtSel").value = fmts.includes(prefer) ? prefer : fmts[0] || "";
+  };
+  $("#setSel").addEventListener("change", (e) => {
+    let v = e.target.value;
+    if (v === "__other") {
+      v = (prompt("Scryfall set code (for example: dsk, blb, otj)") || "").trim().toUpperCase();
+      if (!/^[A-Z0-9]{2,6}$/.test(v)) { e.target.value = state.set; return; }
+      if (!sets.some((s) => s.set === v)) { sets.unshift({ set: v, name: null, formats: [] }); const o = document.createElement("option"); o.value = v; o.textContent = v; e.target.prepend(o); }
+      e.target.value = v;
+    }
+    history.replaceState(null, "", `#set=${encodeURIComponent(v)}`);
+    fillFormats(v);
+    selectSet(v, $("#fmtSel").value);
+  });
+  $("#fmtSel").addEventListener("change", (e) => { store.set("fmt", e.target.value); selectSet(state.set, e.target.value); });
+  if (!want) return setStatus("No sets available.", true);
+  $("#setSel").value = want;
+  fillFormats(want);
+  selectSet(want, $("#fmtSel").value);
+})();
+</script>
+</body>
+</html>

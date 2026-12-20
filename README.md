@@ -37,3 +37,18 @@ Requires Node 18 or newer. There are no other installs.
 - With Shuffled order, groups are mixed once in a fixed way, so each group keeps the same cards on later visits. Changing filters or the group size creates new groups.
 - The app remembers which group you were on for each set and format.
 - The self-check score and "Review missed" apply to the current group.
+
+## Set Analyzer (`/analyzer/`)
+A second page that compares every creature in a set against every other card in that set, to show how strong a card is within its own Limited format.
+- Hosted: https://stovestovec.github.io/mtg-flashcard/analyzer/ · Local: `node server.js`, then http://localhost:3000/analyzer/
+- Per creature: creatures with lower mana value it dies to, creatures with higher mana value it kills, the cheapest removal in the set that answers it, the share of the set's removal that answers it, and evasion (how many creatures can block it).
+- "How it stacks up": percentile against all creatures and against creatures with the same mana value. Charts: combat score vs. mana value for the whole set, one-on-one outcome shares, and a removal ladder by cost.
+- Optional overlay of 17lands GIH WR (the only number on the page measured from real games).
+- The "Removal in set" tab shows how the parser read every removal card, and lists cards with removal-like wording it didn't recognize, so mistakes are visible.
+- Assumptions and definitions are on the "Method & options" tab. The main ones: combat is one creature vs. one creature with no tricks; removal is read from oracle text by pattern matching.
+
+Files
+- `public/analyzer/engine.js`: all analysis logic (pure functions, runs in the browser and in Node). New metrics go here.
+- `public/analyzer/index.html`: the page.
+- `build-cards.js`: writes `public/data/cards/<SET>.json` from Scryfall for the sets in `sets.config.json` (runs in the deploy workflow). A set with no prebuilt file is fetched live from Scryfall in the browser ("Other set code…" in the set menu).
+- `test/engine.test.js`: run with `node --test`.
