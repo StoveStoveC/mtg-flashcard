@@ -225,3 +225,12 @@ test("what-if edits replace stats and keywords and change the results", () => {
   assert.equal(before.vs[0].outcome, "lose");
   assert.equal(after.vs[0].outcome, "win");
 });
+
+test("grants limited by power/toughness or keyword apply when the creature itself qualifies", () => {
+  const tet = cr("Tetsuko", { p: "1", t: "3", text: "Creatures you control with power or toughness 1 or less can't be blocked." });
+  assert.equal(tet.kw.unblockable, true);
+  assert.equal(cr("Big", { p: "3", t: "3", text: "Creatures you control with power or toughness 1 or less can't be blocked." }).kw.unblockable, false);
+  assert.equal(cr("Power4", { p: "4", t: "2", text: "Creatures you control with power 4 or greater have trample." }).kw.trample, true);
+  assert.equal(cr("Flier", { p: "2", t: "2", text: "Flying\nCreatures you control with flying get +1/+1." }).power, 3);
+  assert.equal(cr("Except", { p: "1", t: "1", text: "Creatures you control can't be blocked except by creatures with flying." }).kw.unblockable, false);
+});

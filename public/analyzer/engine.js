@@ -234,7 +234,7 @@
     const isType = (w) => types.includes(w) || types.includes(w.replace(/s$/, "")) || types.includes(w.replace(/es$/, ""));
     for (let sen of t.split(/\n|(?<=\.)\s+/)) {
       sen = sen.trim().replace(/\.$/, "").replace(/^[a-z][a-z'’ ,!-]{1,40} — /, "");
-      const m = sen.match(/^(each )?(other )?(.+?) you control( with [^,]+?| that .+?)? (have|has|get|gets) (.+)$/);
+      const m = sen.match(/^(each )?(other )?(.+?) you control( with [^,]+?| that .+?)? (have|has|get|gets|can't be blocked|can't block)(?: (.+))?$/);
       if (!m || m[2] || /as long as|\bif\b|for each|until|this turn|\"/.test(sen)) continue;
       let subj = m[3].split(/\s+/), attacking = false;
       if (subj[0] === "attacking") { attacking = true; subj = subj.slice(1); }
@@ -245,10 +245,24 @@
       const fits = nouns.every((w) => (w.startsWith("non") ? !isType(w.slice(3).replace(/^-/, "")) : isType(w)));
       if (!fits) continue;
       if (m[4]) {
+        let q;
         if (/^ with (?:a |one or more )?(?:\+1\/\+1 )?counters? on (?:it|them)$/.test(m[4])) { if (!cr.counters) continue; }
-        else continue;
+        // "with power or toughness 1 or less", "with power 4 or greater": checked against its own stats
+        else if ((q = m[4].match(/^ with (power or toughness|power|toughness) (\d+) or (less|greater)$/))) {
+          if (cr.power == null || cr.toughness == null) continue;
+          const n = Number(q[2]), ok = (v) => (q[3] === "less" ? v <= n : v >= n);
+          const vals = q[1] === "power" ? [cr.power] : q[1] === "toughness" ? [cr.toughness] : [cr.power, cr.toughness];
+          if (!vals.some(ok)) continue;
+        } else if ((q = m[4].match(/^ with (flying|reach|deathtouch|first strike|double strike|defender|indestructible|trample|vigilance|lifelink|haste|menace|hexproof)$/))) {
+          if (!cr.kw[GRANT_KW[q[1]]]) continue;
+        } else continue;
       }
       const g = { kw: {}, p: 0, t: 0 };
+      if (m[5] === "can't be blocked" || m[5] === "can't block") {
+        if (m[6]) continue; // "can't be blocked except by …", "can't be blocked this turn": not modeled
+        g.kw[m[5] === "can't block" ? "cantBlock" : "unblockable"] = true;
+        m[6] = "";
+      }
       const pt = m[6].match(/^([+-]\d+)\/([+-]\d+)/);
       if (pt) { g.p = Number(pt[1]); g.t = Number(pt[2]); }
       const kwPart = pt ? (m[6].match(/and ha(?:ve|s) (.+)$/) || [])[1] : m[6];
