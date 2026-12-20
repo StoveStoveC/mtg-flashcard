@@ -19,7 +19,8 @@
     "Combat is one creature against one, with nothing else on the battlefield: no pump spells, auras or equipment.",
     "Modeled in combat: first strike, double strike, deathtouch, indestructible. Evasion (flying, reach, skulk, can't be blocked, can't be blocked by …, can't block, defender) affects only the attacking and blocking scores. Menace is ignored.",
     "Only a creature's own unconditional text counts. Abilities it grants to others, or only for a turn, or only under a condition, are ignored.",
-    "Power and toughness are printed values plus +1/+1 counters it enters with. Creatures with * in power or toughness are left out of combat.",
+    "Power and toughness are printed values plus +1/+1 counters it enters with. Conditional counters (Raid, \"if ...\") aren't added; Converge assumes two colors. Creatures with * in power or toughness are left out of combat.",
+    "Keywords a creature has only on your turn (\"During your turn, this creature has first strike\") count in the attacking score; only on the opponent's turn, in the blocking score. Head-on ignores both. Other conditions (\"as long as you control a Goblin\", \"as long as it's untapped\") are ignored.",
     "Removal is read from card text by pattern matching; the Removal tab shows how each card was read. Unrecognized wording isn't counted.",
     "Removal cost is the spell's mana value, or the ability's mana cost for abilities like \"{1}{W}, Discard this card\". X spells add the X needed.",
     "Hexproof and shroud stop targeted removal. Ward {N} adds N to the cost. Protection from a color stops targeted removal of that color.",
@@ -105,16 +106,25 @@
 
     let p = statNum(f.power), tough = statNum(f.toughness);
     let counters = 0;
-    const m = t.match(/(?:enters|this creature enters|enters the battlefield) with (a|an|one|two|three|four|five|\d+) \+1\/\+1 counters?/);
-    if (m) counters = num(m[1]) || 0;
+    // "enters with N +1/+1 counters". Conditional ones (Raid "if you attacked", "unless") count as 0.
+    // Converge ("for each color of mana spent") assumes a two-color deck: 2 counters.
+    const cm = t.match(/[^.\n]*(?:enters|enters the battlefield) with (a|an|one|two|three|four|five|\d+) \+1\/\+1 counters?[^.\n]*/);
+    if (cm && !/\bif\b|as long as|unless|kicked/.test(cm[0])) {
+      if (/for each color/.test(cm[0])) counters = 2;
+      else if (!/for each/.test(cm[0])) counters = num(cm[1]) || 0;
+    }
     if (p != null) p += counters;
     if (tough != null) tough += counters;
 
+    // Ward and protection, like other keywords, count only on keyword lines (not "creatures you control have ward").
+    const kwLines = text.split("\n").map((x) => x.trim()).filter((x) => x && (!/\.$/.test(x) || /^ward\b/i.test(x)));
     const ward = (() => {
-      const w = text.match(/Ward (\{[^}\n]+\}(?:\{[^}\n]+\})*)/);
-      if (w) return { mana: manaValueOf(w[1]), text: `Ward ${w[1]}` };
-      const o = text.match(/Ward\s*[—-]\s*([^\n.]+)/);
-      if (o) return { mana: 0, text: `Ward—${o[1]}`, nonMana: true };
+      for (const line of kwLines) {
+        const w = line.match(/^(?:.*,\s*)?Ward (\{[^}\n]+\}(?:\{[^}\n]+\})*)/i);
+        if (w) return { mana: manaValueOf(w[1]), text: `Ward ${w[1]}` };
+        const o = line.match(/^(?:.*,\s*)?Ward\s*[—-]\s*([^\n.]+)/i);
+        if (o) return { mana: 0, text: `Ward—${o[1]}`, nonMana: true };
+      }
       return null;
     })();
     // Unconditional sentences about this creature itself: "This creature can't be blocked by ...",
@@ -145,7 +155,25 @@
       } else blockedByNot.push({ text: b, unknown: true });
     }
     const protFrom = [];
-    for (const pm of t.matchAll(/protection from (white|blue|black|red|green)/g)) protFrom.push(COLOR_WORDS[pm[1]]);
+    for (const item of keywordItems) for (const pm of item.matchAll(/protection from (white|blue|black|red|green)/g)) protFrom.push(COLOR_WORDS[pm[1]]);
+    // Keywords and +X/+Y that apply only on one player's turn: "During your turn, this creature has first strike."
+    // "your" applies when it attacks (attacking score), "opp" when it blocks (blocking score). Head-on uses neither.
+    const turn = { your: { kw: {}, p: 0, t: 0 }, opp: { kw: {}, p: 0, t: 0 } };
+    const KW_NAMES = { flying: "flying", reach: "reach", "first strike": "firstStrike", "double strike": "doubleStrike", deathtouch: "deathtouch",
+      indestructible: "indestructible", menace: "menace", trample: "trample", hexproof: "hexproof", vigilance: "vigilance", lifelink: "lifelink", haste: "haste", skulk: "skulk" };
+    const subj = `(?:${subjects.join("|")})`;
+    for (const sen of t.split(/\n|(?<=\.)\s+/).map((x) => x.trim().replace(/\.$/, ""))) {
+      const TURN = { your: /during your turn|as long as it's your turn/, opp: /during (?:each )?(?:an )?opponents?'?s?'? turns?|as long as it's not your turn/ };
+      for (const side of ["your", "opp"]) {
+        const tm = sen.match(new RegExp(`^(?:${TURN[side].source}), ${subj} (.+)$`)) || sen.match(new RegExp(`^${subj} (.+?),? (?:${TURN[side].source})$`));
+        if (!tm) continue;
+        const rest = tm[1];
+        const pt = rest.match(/gets ([+-]\d+)\/([+-]\d+)/);
+        if (pt) { turn[side].p += Number(pt[1]); turn[side].t += Number(pt[2]); }
+        const kws = rest.match(/\bha(?:s|ve) ([a-z ,]+?)$/);
+        if (kws) for (const k of kws[1].split(/,\s*|\s+and\s+/)) if (KW_NAMES[k.trim()]) turn[side].kw[KW_NAMES[k.trim()]] = true;
+      }
+    }
 
     return {
       name: card.name,
@@ -185,6 +213,7 @@
       ward,
       protFrom,
       blockedByNot,
+      turn: Object.keys(turn.your.kw).length || turn.your.p || turn.your.t || Object.keys(turn.opp.kw).length || turn.opp.p || turn.opp.t ? turn : null,
       oracle: card.faces.map((x) => x.oracle_text).join("\n—\n"),
     };
   }
@@ -587,6 +616,20 @@
   // Blocking: each other creature (except defenders) is a potential attacker. "noBlock" = this creature can't legally block it.
   // Menace is ignored here (assumes the defender has a second blocker); it still shows in the Evasion section.
   // score = (noBlock + kills - dies) / n for attacking, (kills - dies - noBlock) / n for blocking; both run -1..+1.
+  // The creature as it is on its controller's turn ("your") or the opponent's turn ("opp").
+  const roleCache = new WeakMap();
+  function inRole(cr, side) {
+    if (!cr.turn) return cr;
+    let c = roleCache.get(cr); if (!c) roleCache.set(cr, (c = {}));
+    if (!c[side]) {
+      const g = cr.turn[side];
+      c[side] = Object.assign({}, cr, { kw: Object.assign({}, cr.kw, g.kw),
+        power: cr.power == null ? null : cr.power + g.p, toughness: cr.toughness == null ? null : cr.toughness + g.t });
+    }
+    return c[side];
+  }
+  const outcomeOf = (f) => (!f ? null : { outcome: f.aDies && f.bDies ? "trade" : f.bDies ? "win" : f.aDies ? "lose" : "stall", kills: f.bDies, dies: f.aDies });
+
   function roleScores(cr, vs, role) {
     if (cr.power == null || cr.toughness == null) return null;
     if (role === "attack" && cr.kw.defender) return { n: 0, unable: "defender" };
@@ -595,7 +638,8 @@
     for (const v of list) {
       const legal = role === "attack" ? v.blockedByScore : v.canBlockItScore;
       if (!legal) { c.noBlock++; continue; }
-      c[v.outcome]++; if (v.kills) c.kills++; if (v.dies) c.dies++;
+      const o = role === "attack" ? v.atk : v.blk;
+      c[o.outcome]++; if (o.kills) c.kills++; if (o.dies) c.dies++;
     }
     if (!c.n) return c;
     c.score = role === "attack" ? (c.noBlock + c.kills - c.dies) / c.n : (c.kills - c.dies - c.noBlock) / c.n;
@@ -622,8 +666,12 @@
         const f = fight(cr, other);
         if (!f) continue;
         const outcome = f.aDies && f.bDies ? "trade" : f.bDies ? "win" : f.aDies ? "lose" : "stall";
-        vs.push({ other, outcome, kills: f.bDies, dies: f.aDies, blockedBy: canBlock(other, cr), canBlockIt: canBlock(cr, other),
-          blockedByScore: canBlock(other, cr, { ignoreMenace: true }), canBlockItScore: canBlock(cr, other, { ignoreMenace: true }) });
+        // Attacking happens on its controller's turn, blocking on the opponent's: turn-based keywords apply there.
+        const meA = inRole(cr, "your"), themA = inRole(other, "opp"), meB = inRole(cr, "opp"), themB = inRole(other, "your");
+        const atk = cr.turn || other.turn ? outcomeOf(fight(meA, themA)) : { outcome, kills: f.bDies, dies: f.aDies };
+        const blk = cr.turn || other.turn ? outcomeOf(fight(meB, themB)) : { outcome, kills: f.bDies, dies: f.aDies };
+        vs.push({ other, outcome, kills: f.bDies, dies: f.aDies, atk, blk, blockedBy: canBlock(themA, meA), canBlockIt: canBlock(meB, themB),
+          blockedByScore: canBlock(themA, meA, { ignoreMenace: true }), canBlockItScore: canBlock(meB, themB, { ignoreMenace: true }) });
       }
       const summarize = (list) => {
         const n = list.length;
@@ -642,8 +690,8 @@
       const cheaperPool = vs.filter((v) => v.other.cmc < cr.cmc).length;
       const pricierPool = vs.filter((v) => v.other.cmc > cr.cmc).length;
       const blockers = vs.filter((v) => v.blockedBy);
-      const goodBlocks = blockers.filter((v) => v.kills && !v.dies).length; // when it attacks, blockers it eats
-      const badBlocks = blockers.filter((v) => v.dies).length; // blockers that kill it
+      const goodBlocks = blockers.filter((v) => v.atk.kills && !v.atk.dies).length; // when it attacks, blockers it eats
+      const badBlocks = blockers.filter((v) => v.atk.dies).length; // blockers that kill it
 
       const remHits = [];
       for (const r of counted) {

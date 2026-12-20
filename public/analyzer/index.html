@@ -364,6 +364,11 @@ function kwList(cr) {
     indestructible: "Indestructible", menace: "Menace", trample: "Trample", defender: "Defender", hexproof: "Hexproof",
     unblockable: "Can't be blocked", cantBlock: "Can't block", shroud: "Shroud", vigilance: "Vigilance", lifelink: "Lifelink", haste: "Haste" };
   const out = Object.keys(names).filter((k) => cr.kw[k]).map((k) => names[k]);
+  if (cr.turn) for (const [side, label] of [["your", "your turn"], ["opp", "opponent's turn"]]) {
+    const g = cr.turn[side];
+    for (const k of Object.keys(g.kw)) out.push(`${names[k] || k} (${label})`);
+    if (g.p || g.t) out.push(`${g.p >= 0 ? "+" : ""}${g.p}/${g.t >= 0 ? "+" : ""}${g.t} (${label})`);
+  }
   if (cr.ward) out.push(cr.ward.text);
   if (cr.protFrom.length) out.push("Protection from " + cr.protFrom.join("/"));
   for (const b of cr.blockedByNot || []) out.push("Can't be blocked by " + b.text + (b.unknown ? " (not modeled)" : ""));

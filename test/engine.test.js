@@ -164,3 +164,34 @@ test("removal tempo: answers cheaper, equal to and pricier than the creature's m
   // Ward {2} makes Shock cost 3 (same) and Murder cost 5 (pricier)
   assert.deepEqual(get("Warded Three"), { cheaper: 0, same: 1, pricier: 2 });
 });
+
+test("turn-based keywords: count when attacking (your turn) or blocking (opponent's turn) only", () => {
+  const cards = [
+    card("Carver", { cost: "{1}{R}", p: "2", t: "1", text: "During your turn, this creature has first strike.\n{1}{R}: This creature gets +1/+0 until end of turn." }),
+    card("Ace", { cost: "{3}{W}", p: "2", t: "2", text: "During your turn, this creature has flying." }),
+    card("Guard", { cost: "{1}{W}", p: "1", t: "3", text: "During each opponent's turn, this creature gets +0/+2." }),
+    card("Bear", { cost: "{1}{G}", p: "2", t: "2" }),
+  ];
+  const c = cr("Carver", { p: "2", t: "1", text: cards[0].faces[0].oracle_text });
+  assert.equal(c.kw.firstStrike, false); // not a printed keyword
+  assert.equal(c.turn.your.kw.firstStrike, true);
+  const a = E.analyzeSet(E.prepareSet(cards));
+  const get = (n) => a.results.find((r) => r.cr.name === n);
+  const carverVsBear = (role) => get("Carver").vs.find((v) => v.other.name === "Bear")[role];
+  assert.equal(carverVsBear("atk").outcome, "win");   // first strike on its turn: kills the Bear first
+  assert.equal(carverVsBear("blk").outcome, "trade"); // no first strike on the opponent's turn
+  assert.equal(get("Carver").vs.find((v) => v.other.name === "Bear").outcome, "trade"); // head-on ignores it
+  assert.equal(get("Ace").evasion.blockers, 0);       // flying when it attacks; nothing else flies
+  const guardVsBear = get("Guard").vs.find((v) => v.other.name === "Bear");
+  assert.equal(guardVsBear.blk.dies, false);          // 1/5 when blocking survives the Bear
+  assert.equal(guardVsBear.atk.dies, false);          // 1/3 when attacking also survives 2 damage
+});
+
+test("ward and protection only from keyword lines; conditional counters not added", () => {
+  assert.equal(cr("A", { p: "2", t: "2", text: "Flying, ward {2}" }).ward.mana, 2);
+  assert.equal(cr("B", { p: "2", t: "2", text: "Other creatures you control have ward {1}." }).ward, null);
+  assert.deepEqual(cr("C", { p: "2", t: "2", text: "Target creature gains protection from red until end of turn." }).protFrom, []);
+  assert.equal(cr("D", { p: "5", t: "4", text: "Raid — This creature enters with a +1/+1 counter on it if you attacked this turn." }).power, 5);
+  assert.equal(cr("E", { p: "0", t: "0", text: "Converge — This creature enters with a +1/+1 counter on it for each color of mana spent to cast it." }).power, 2);
+  assert.equal(cr("F", { p: "2", t: "2", text: "This creature enters with two +1/+1 counters on it." }).power, 4);
+});
