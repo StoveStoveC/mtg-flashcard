@@ -3,7 +3,7 @@
 Flash cards for MTG Limited: the card image is on the front; tap or click it to flip and see the card's letter grade.
 
 ## Hosted version (GitHub Pages)
-- Site address: https://stovestovec.github.io/mtg-flashcard/
+- Site address: https://limitedinsights.com/
 - `build.js` turns 17lands' public data into small files in `public/data/`, for the sets listed in `sets.config.json`.
 - `.github/workflows/deploy.yml` runs that build and publishes `public/` to GitHub Pages. It runs on every push, every Monday, and when you press "Run workflow" on the Actions tab. A set is only rebuilt when 17lands publishes a newer file.
 - To add or remove sets, edit `sets.config.json` on GitHub and commit. The site updates a few minutes later.
@@ -40,7 +40,7 @@ Requires Node 18 or newer. There are no other installs.
 
 ## Set Analyzer (`/analyzer/`)
 A second page that compares every creature in a set against every other card in that set, to show how strong a card is within its own Limited format.
-- Hosted: https://stovestovec.github.io/mtg-flashcard/analyzer/ · Local: `node server.js`, then http://localhost:3000/analyzer/
+- Hosted: https://limitedinsights.com/analyzer/ · Local: `node server.js`, then http://localhost:3000/analyzer/
 - Per creature: creatures with lower mana value it dies to, creatures with higher mana value it kills, the cheapest removal in the set that answers it, the share of the set's removal that answers it, and evasion (how many creatures can block it).
 - "How it stacks up": percentile against all creatures and against creatures with the same mana value. Charts: combat score vs. mana value for the whole set, one-on-one outcome shares, and a removal ladder by cost.
 - Optional overlay of 17lands GIH WR (the only number on the page measured from real games).
