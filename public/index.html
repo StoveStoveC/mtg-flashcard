@@ -93,18 +93,19 @@
   footer { padding: 14px 16px 20px; border-top: 1px solid var(--line); color: var(--faint); font-size: 12px; line-height: 1.5; }
   footer p { margin: 4px auto; max-width: 900px; text-align: center; }
   footer a { color: inherit; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 </style>
 </head>
-<body>
+<body data-page="cards">
+<script src="site.js"></script>
 <header>
-  <h1>Flash Cards</h1>
+  <h1 class="sr">Flash Cards</h1>
   <div class="pickers">
     <select class="field" id="set" aria-label="Set"><option value="">Loading sets…</option></select>
     <select class="field" id="format" aria-label="17lands format"><option value="PremierDraft">Premier Draft</option></select>
   </div>
   <span class="spacer"></span>
   <button class="btn" id="toggleFilters" aria-expanded="false" aria-controls="filters">Filters <span class="badge" id="filterCount" hidden></span></button>
-  <a class="btn" href="analyzer/">Set analyzer</a>
 </header>
 
 <section id="filters" hidden>
@@ -171,6 +172,7 @@
   <p>Win rates: <a href="https://www.17lands.com/public_datasets">17lands public datasets</a>, licensed under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Letter grades are calculated here from that data and are not 17lands' own grades unless the card says so.
     Card images: <a href="https://scryfall.com">Scryfall</a>, shown uncropped with artist credit and copyright line.</p>
   <p>This site is unofficial Fan Content permitted under the <a href="https://company.wizards.com/en/legal/fancontentpolicy">Fan Content Policy</a>. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC. Not affiliated with 17lands or Scryfall.</p>
+  <p data-feedback hidden>Found a wrong number or have an idea? <a href="#" target="_blank" rel="noopener">Send feedback</a>.</p>
 </footer>
 
 <script>

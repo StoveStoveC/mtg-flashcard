@@ -160,16 +160,17 @@
   ul.assume { padding-left: 18px; color: var(--muted); } ul.assume li { margin: 6px 0; }
   .opts { display: grid; gap: 8px; font-size: 13px; }
   .opts label { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 </style>
 </head>
-<body>
+<body data-page="analyzer">
+<script src="../site.js"></script>
 <header>
-  <h1>Set Analyzer</h1>
+  <h1 class="sr">Set Analyzer</h1>
   <select id="setSel" class="field" aria-label="Set"></select>
   <span class="hlabel">Win rates</span>
   <select id="fmtSel" class="field" aria-label="17lands win-rate format"></select>
   <span class="spacer"></span>
-  <a class="btn" href="../">Flash cards</a>
 </header>
 <div class="tabs" role="tablist">
   <button class="tab" role="tab" data-view="creatureView" aria-selected="true">Creature</button>
@@ -212,6 +213,7 @@
   <p><b>Credits.</b> Win rates: <a href="https://www.17lands.com/public_datasets">17lands public datasets</a>, licensed under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Only the GIH WR figures come from 17lands; every other number on this page is calculated here and is not produced or endorsed by 17lands.
   Card data and images: <a href="https://scryfall.com">Scryfall</a>. Card images are shown uncropped, with the artist credit and copyright line as printed.</p>
   <p>This site is unofficial Fan Content permitted under the <a href="https://company.wizards.com/en/legal/fancontentpolicy">Fan Content Policy</a>. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC. Not affiliated with 17lands or Scryfall.</p>
+  <p data-feedback hidden>Found a wrong number or have an idea? <a href="#" target="_blank" rel="noopener">Send feedback</a>.</p>
 </footer>
 <div class="tip" id="tip" hidden></div>
 
