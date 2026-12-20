@@ -183,7 +183,7 @@ const state = {
   opts: store.get("opts", { includeSweepers: true, includePacify: true, includeSituational: true }),
   tableSort: { key: "score", dir: -1 },
   scatterMetric: store.get("scatterMetric", "score"),
-  tradeMv: "all",
+  chartMv: { trade: "all", removal: "all" },
 };
 
 function setStatus(msg, err) { const s = $("#status"); s.textContent = msg || ""; s.className = err ? "error" : ""; }
@@ -248,7 +248,7 @@ function analyze() {
 
 async function selectSet(set, fmt) {
   state.set = set;
-  state.tradeMv = "all";
+  state.chartMv = { trade: "all", removal: "all" };
   store.set("set", set);
   setStatus(`Loading ${set}…`);
   try {
@@ -376,7 +376,7 @@ function renderDetail() {
           <div class="legend" style="margin-top:6px"><span><i style="background:var(--sel)"></i>${esc(cr.front)}</span><span><i style="background:var(--same)"></i>Same mana value</span><span><i style="background:var(--other)"></i>Other creatures</span></div>
         </div>
         <h2>Trades up vs. trades down <span class="muted">click a dot to open it</span>
-          <select id="tradeMv" class="field small" style="margin-left:8px" aria-label="Mana value to show">${tradeMvOptions()}</select></h2>
+          ${mvPicker("trade")}</h2>
         <div class="panel">${tradeChart(r)}</div>
       </div>
       <div>
@@ -388,6 +388,9 @@ function renderDetail() {
         <div class="panel">${removalLadder(r)}
           <div class="legend" style="margin-top:8px"><span><i class="sq" style="background:var(--lose)"></i>Answers it</span><span><i class="sq" style="background:var(--bar-ghost)"></i>Doesn't (restriction, too little damage, hexproof…)</span></div>
         </div>
+        <h2>Removal resilience <span class="muted">click a dot to open it</span>
+          ${mvPicker("removal")}</h2>
+        <div class="panel">${removalChart(r)}</div>
       </div>
     </div>
 
@@ -467,20 +470,23 @@ const SEG_LABEL = { noBlockA: "Can't be blocked by it", noBlockB: "Can't block i
 const tradeDown = (r) => (r.combatOk && r.cheaperPool ? r.diesToCheaper.length / r.cheaperPool : null);
 const tradeUp = (r) => (r.combatOk && r.pricierPool ? r.killsPricier.length / r.pricierPool : null);
 const median = (xs) => { const a = [...xs].sort((p, q) => p - q), n = a.length; return n ? (n % 2 ? a[(n - 1) / 2] : (a[n / 2 - 1] + a[n / 2]) / 2) : null; };
-function tradeMvOptions() {
-  const mvs = [...new Set(state.analysis.results.filter((r) => r.combatOk).map((r) => r.cr.cmc))].sort((a, b) => a - b);
-  if (state.tradeMv !== "all" && !mvs.includes(Number(state.tradeMv))) state.tradeMv = "all";
-  return `<option value="all">All mana values</option>` + mvs.map((v) => `<option value="${v}" ${String(v) === String(state.tradeMv) ? "selected" : ""}>Mana value ${v}</option>`).join("");
+// Quadrant scatter shared by the trades chart and the removal chart. One dot per creature; x: left is better,
+// y: up is better. The mana value filter only hides dots: every creature's numbers are still against the whole set,
+// and the median lines stay at whole-set medians. spec = { id, label, getX, getY, xLabel, yLabel, tl, br, tip, line, missing, foot }
+function mvOptions(id) {
+  const mvs = [...new Set(state.analysis.results.map((r) => r.cr.cmc))].sort((a, b) => a - b);
+  const cur = state.chartMv[id];
+  if (cur !== "all" && !mvs.includes(Number(cur))) state.chartMv[id] = "all";
+  return `<option value="all">All mana values</option>` + mvs.map((v) => `<option value="${v}" ${String(v) === String(state.chartMv[id]) ? "selected" : ""}>Mana value ${v}</option>`).join("");
 }
-function tradeChart(sel) {
-  const all = state.analysis.results.filter((r) => r.combatOk);
-  const pts = all.filter((r) => tradeDown(r) != null && tradeUp(r) != null);
+function mvPicker(id) { return `<select class="field small" data-chartmv="${id}" style="margin-left:8px" aria-label="Mana value to show">${mvOptions(id)}</select>`; }
+function quadChart(sel, spec) {
+  const all = state.analysis.results.filter(spec.include || (() => true));
+  const pts = all.filter((r) => spec.getX(r) != null && spec.getY(r) != null);
   const left = all.length - pts.length;
-  // The mana value filter only hides dots. Every creature's numbers are still against the whole set,
-  // and the median lines stay at whole-set medians.
-  const mvFilter = state.tradeMv === "all" ? null : Number(state.tradeMv);
+  const mvFilter = state.chartMv[spec.id] === "all" ? null : Number(state.chartMv[spec.id]);
   const shown = mvFilter == null ? pts : pts.filter((r) => r.cr.cmc === mvFilter);
-  const W = 520, H = 320, m = { l: 62, r: 12, t: 14, b: 34 };
+  const W = 520, H = 320, m = { l: 62, r: 12, t: 26, b: 34 };
   const x = (v) => m.l + v * (W - m.l - m.r);
   const y = (v) => m.t + (1 - v) * (H - m.t - m.b);
   let g = "";
@@ -488,45 +494,73 @@ function tradeChart(sel) {
     g += `<line class="axis" x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}"/><text x="${m.l - 6}" y="${y(v) + 4}" text-anchor="end">${v * 100}%</text>`;
     g += `<text x="${x(v)}" y="${H - 16}" text-anchor="middle">${v * 100}%</text>`;
   }
-  g += `<text x="${(m.l + W - m.r) / 2}" y="${H}" text-anchor="middle">Trades down: share of cheaper creatures that kill it (← better)</text>`;
-  g += `<text transform="translate(14 ${(m.t + H - m.b) / 2}) rotate(-90)" text-anchor="middle">Trades up: pricier creatures it kills (better ↑)</text>`;
-  // Median reference lines (dashed, secondary text color), labeled
-  const mx = median(pts.map(tradeDown)), my = median(pts.map(tradeUp));
+  g += `<text x="${(m.l + W - m.r) / 2}" y="${H}" text-anchor="middle">${esc(spec.xLabel)}</text>`;
+  g += `<text transform="translate(14 ${(m.t + H - m.b) / 2}) rotate(-90)" text-anchor="middle">${esc(spec.yLabel)}</text>`;
+  const mx = median(pts.map(spec.getX)), my = median(pts.map(spec.getY));
   if (mx != null) {
     g += `<line x1="${x(mx)}" x2="${x(mx)}" y1="${m.t}" y2="${H - m.b}" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="6 4"/>`;
     g += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(my)}" y2="${y(my)}" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="6 4"/>`;
-    // Median labels sit at the bottom of the vertical line and the left end of the horizontal one
-    g += `<text x="${x(mx) + 4}" y="${H - m.b - 6}">set median ${pct(mx)}</text><text x="${m.l + 4}" y="${y(my) - 5}">set median ${pct(my)}</text>`;
-    g += `<text x="${W - m.r - 6}" y="${m.t + 12}" text-anchor="end" style="fill:var(--text)">↖ Trades up, rarely down</text>`;
-    g += `<text x="${W - m.r - 6}" y="${H - m.b - 6}" text-anchor="end" style="fill:var(--text)">Trades down, rarely up ↘</text>`;
+    // Vertical median's label above the plot; horizontal median's label at its left end
+    g += `<text x="${x(mx)}" y="${m.t - 8}" text-anchor="${mx > 0.85 ? "end" : mx < 0.15 ? "start" : "middle"}">set median ${pct(mx)}</text><text x="${m.l + 4}" y="${y(my) - 5}">set median ${pct(my)}</text>`;
+    g += `<text x="${W - m.r - 6}" y="${m.t + 12}" text-anchor="end" style="fill:var(--text)">↖ ${esc(spec.tl)}</text>`;
+    g += `<text x="${W - m.r - 6}" y="${H - m.b - 6}" text-anchor="end" style="fill:var(--text)">${esc(spec.br)} ↘</text>`;
   }
   const order = [...shown].sort((a, b) => (a === sel) - (b === sel) || (a.cr.cmc === sel.cr.cmc) - (b.cr.cmc === sel.cr.cmc));
   for (const r of order) {
     const isSel = r === sel, same = r.cr.cmc === sel.cr.cmc;
     const fill = isSel ? "var(--sel)" : same ? "var(--same)" : "var(--other)";
-    const tip = `${r.cr.front} · MV ${r.cr.cmc} · ${r.cr.power}/${r.cr.toughness} · dies to ${r.diesToCheaper.length} of ${r.cheaperPool} cheaper (${pct(tradeDown(r))}) · kills ${r.killsPricier.length} of ${r.pricierPool} pricier (${pct(tradeUp(r))})`;
-    g += `<circle cx="${x(tradeDown(r)).toFixed(1)}" cy="${y(tradeUp(r)).toFixed(1)}" r="${isSel ? 7 : 4.5}" fill="${fill}" stroke="var(--panel)" stroke-width="2" data-tip="${esc(tip)}" data-card="${esc(r.cr.name)}" style="cursor:pointer"/>`;
+    g += `<circle cx="${x(spec.getX(r)).toFixed(1)}" cy="${y(spec.getY(r)).toFixed(1)}" r="${isSel ? 7 : 4.5}" fill="${fill}" stroke="var(--panel)" stroke-width="2" data-tip="${esc(spec.tip(r))}" data-card="${esc(r.cr.name)}" style="cursor:pointer"/>`;
   }
-  // With a mana value selected, label stacks of creatures that land on the same spot (identical results).
   if (mvFilter != null) {
     const stacks = new Map();
-    for (const r of shown) { const key = `${tradeDown(r).toFixed(4)},${tradeUp(r).toFixed(4)}`; stacks.set(key, (stacks.get(key) || []).concat(r)); }
+    for (const r of shown) { const key = `${spec.getX(r).toFixed(4)},${spec.getY(r).toFixed(4)}`; stacks.set(key, (stacks.get(key) || []).concat(r)); }
     for (const list of stacks.values()) {
       if (list.length < 2) continue;
-      const r = list[0];
-      g += `<text x="${x(tradeDown(r)) + 8}" y="${y(tradeUp(r)) + 4}" data-tip="${esc(list.map((o) => o.cr.front).join(", "))}">×${list.length}</text>`;
+      g += `<text x="${x(spec.getX(list[0])) + 8}" y="${y(spec.getY(list[0])) + 4}" data-tip="${esc(list.map((o) => o.cr.front).join(", "))}">×${list.length}</text>`;
     }
   }
   const on = shown.includes(sel);
-  if (on) g += `<text x="${x(tradeDown(sel)) + 10}" y="${y(tradeUp(sel)) - 10}" style="fill:var(--text)">${esc(sel.cr.front)}</text>`;
-  const note = !sel.combatOk ? `${esc(sel.cr.front)} has variable power or toughness, so it isn't plotted.`
-    : pts.includes(sel) && !on ? `Showing ${shown.length} creatures with mana value ${mvFilter}. ${esc(sel.cr.front)} (mana value ${sel.cr.cmc}) is hidden by the filter: dies to ${sel.diesToCheaper.length} of ${sel.cheaperPool} cheaper (${pct(tradeDown(sel))}), kills ${sel.killsPricier.length} of ${sel.pricierPool} pricier (${pct(tradeUp(sel))}).`
-    : !on ? `${esc(sel.cr.front)} isn't plotted: there are no ${sel.cheaperPool ? "pricier" : "cheaper"} creatures in the set to compare it with.`
-    : `${mvFilter != null ? `Showing ${shown.length} creatures with mana value ${mvFilter}. ` : ""}${esc(sel.cr.front)}: dies to ${sel.diesToCheaper.length} of ${sel.cheaperPool} cheaper creatures (${pct(tradeDown(sel))}), kills ${sel.killsPricier.length} of ${sel.pricierPool} pricier creatures (${pct(tradeUp(sel))}).`;
-  return `<svg viewBox="0 0 ${W} ${H + 6}" role="img" aria-label="Trades up against trades down">${g}</svg>
+  if (on) g += `<text x="${x(spec.getX(sel)) + 10}" y="${y(spec.getY(sel)) - 10}" style="fill:var(--text)">${esc(sel.cr.front)}</text>`;
+  const showing = mvFilter != null ? `Showing ${shown.length} creatures with mana value ${mvFilter}. ` : "";
+  const note = !pts.includes(sel) ? spec.missing(sel)
+    : !on ? `${showing}${esc(sel.cr.front)} (mana value ${sel.cr.cmc}) is hidden by the filter: ${spec.line(sel)}.`
+    : `${showing}${esc(sel.cr.front)}: ${spec.line(sel)}.`;
+  return `<svg viewBox="0 0 ${W} ${H + 6}" role="img" aria-label="${esc(spec.label)}">${g}</svg>
     <div class="legend" style="margin-top:6px"><span><i style="background:var(--sel)"></i>${esc(sel.cr.front)}</span><span><i style="background:var(--same)"></i>Same mana value</span><span><i style="background:var(--other)"></i>Other creatures</span><span>Dashed: whole-set medians</span></div>
     <div class="small" style="margin-top:6px">${note}</div>
-    <div class="small muted" style="margin-top:4px">Head-on combat, one creature against one. Each creature is compared against every other creature in the set, whichever mana value is shown. Shares rather than counts, because a cheap creature has few cheaper creatures to die to and an expensive one has few pricier creatures to kill.${left ? ` ${left} creature${left > 1 ? "s" : ""} at the lowest or highest mana value aren't plotted (nothing cheaper or pricier to compare).` : ""}</div>`;
+    <div class="small muted" style="margin-top:4px">${spec.foot(left)}</div>`;
+}
+
+function tradeChart(sel) {
+  return quadChart(sel, {
+    id: "trade", label: "Trades up against trades down", include: (r) => r.combatOk, getX: tradeDown, getY: tradeUp,
+    xLabel: "Trades down: share of cheaper creatures that kill it (← better)", yLabel: "Trades up: pricier creatures it kills (better ↑)",
+    tl: "Trades up, rarely down", br: "Trades down, rarely up",
+    tip: (r) => `${r.cr.front} · MV ${r.cr.cmc} · ${r.cr.power}/${r.cr.toughness} · dies to ${r.diesToCheaper.length} of ${r.cheaperPool} cheaper (${pct(tradeDown(r))}) · kills ${r.killsPricier.length} of ${r.pricierPool} pricier (${pct(tradeUp(r))})`,
+    line: (r) => `dies to ${r.diesToCheaper.length} of ${r.cheaperPool} cheaper creatures (${pct(tradeDown(r))}), kills ${r.killsPricier.length} of ${r.pricierPool} pricier creatures (${pct(tradeUp(r))})`,
+    missing: (r) => !r.combatOk ? `${esc(r.cr.front)} has variable power or toughness, so it isn't plotted.`
+      : `${esc(r.cr.front)} isn't plotted: there are no ${r.cheaperPool ? "pricier" : "cheaper"} creatures in the set to compare it with.`,
+    foot: (left) => `Head-on combat, one creature against one. Each creature is compared against every other creature in the set, whichever mana value is shown. Shares rather than counts, because a cheap creature has few cheaper creatures to die to and an expensive one has few pricier creatures to kill.${left ? ` ${left} creature${left > 1 ? "s" : ""} at the lowest or highest mana value aren't plotted (nothing cheaper or pricier to compare).` : ""}`,
+  });
+}
+
+// Removal resilience: x = share of size-based removal (damage, -X/-X) that kills it; y = share of hard removal
+// (destroy, exile, can't-attack-or-block auras) it survives. Both weighted by rarity, like "Removal that answers it".
+const sizeShare = (r) => (r.cr.toughness == null ? null : r.removal.split.size.share); // variable toughness: unknown
+const hardSurvive = (r) => (r.removal.split.hard.share == null ? null : 1 - r.removal.split.hard.share);
+function removalChart(sel) {
+  const S = (r) => r.removal.split.size, Hd = (r) => r.removal.split.hard;
+  const line = (r) => `${S(r).hits} of ${S(r).pool} damage/−X effects kill it (${pct(sizeShare(r))} weighted), survives ${Hd(r).pool - Hd(r).hits} of ${Hd(r).pool} destroy/exile/aura effects (${pct(hardSurvive(r))} weighted)`;
+  return quadChart(sel, {
+    id: "removal", label: "Removal resilience", getX: sizeShare, getY: hardSurvive,
+    xLabel: "Damage and −X/−X: share that kills it (← better)", yLabel: "Destroy, exile, auras: share it survives (better ↑)",
+    tl: "Resilient to both", br: "Answered by both",
+    tip: (r) => `${r.cr.front} · MV ${r.cr.cmc} · ${r.cr.power ?? "*"}/${r.cr.toughness ?? "*"} · ${line(r)}`,
+    line,
+    missing: (r) => r.cr.toughness == null ? `${esc(r.cr.front)} has variable toughness, so damage-based removal can't be judged and it isn't plotted.`
+      : `${esc(r.cr.front)} isn't plotted: this set has no counted ${r.removal.split.size.pool ? "destroy/exile/aura" : "damage or −X/−X"} removal.`,
+    foot: (left) => `${left ? `${left} creature${left > 1 ? "s" : ""} with variable toughness aren't plotted. ` : ""}Each share is weighted by rarity (common 10, uncommon 3, rare 0.7, mythic 0.15), the same as "Removal that answers it". Toughness decides the x axis. The y axis is decided by restrictions on the removal (color, mana value, power, toughness, flying), hexproof, shroud, protection and indestructible. Uses the removal options on the Method &amp; options tab; fight, bite, edict and bounce effects aren't counted.`,
+  });
 }
 
 function outcomeBars(r) {
@@ -755,7 +789,7 @@ document.addEventListener("click", (e) => {
   const row = e.target.closest("[data-card]"); if (row) return openCard(row.dataset.card);
 });
 $("#detail").addEventListener("change", (e) => {
-  if (e.target.id === "tradeMv") state.tradeMv = e.target.value;
+  if (e.target.dataset.chartmv) state.chartMv[e.target.dataset.chartmv] = e.target.value;
   else if (e.target.id === "scatterMetric") { state.scatterMetric = e.target.value; store.set("scatterMetric", state.scatterMetric); }
   else return;
   const y = window.scrollY; renderDetail(); window.scrollTo(0, y);
