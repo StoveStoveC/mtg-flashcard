@@ -74,7 +74,7 @@
   #counter { color: var(--muted); font-variant-numeric: tabular-nums; min-width: 90px; text-align: center; }
   #score { color: var(--muted); font-size: 13px; }
   .keys { color: var(--muted); font-size: 12px; text-align: center; }
-  .credit { color: var(--muted); font-size: 12px; text-align: center; order: 99; }
+  .credit { color: var(--muted); font-size: 12px; text-align: center; order: 99; max-width: 720px; margin: 0 auto; line-height: 1.5; }
   .credit a { color: inherit; }
   @media (hover: none) { .keys { display: none; } }
 </style>
@@ -163,8 +163,9 @@
     <button class="btn" id="nextGroup">Next group ▶</button>
   </div>
   <div id="score"></div>
-  <div class="credit">Data: <a href="https://www.17lands.com/public_datasets">17lands.com public datasets</a> ·
-    Images: <a href="https://scryfall.com">Scryfall</a> · Not affiliated with 17lands, Scryfall or Wizards of the Coast.</div>
+  <div class="credit">Win rates: <a href="https://www.17lands.com/public_datasets">17lands public datasets</a>, licensed under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Letter grades are calculated here from that data and are not 17lands' own grades unless the card says so.
+    Card images: <a href="https://scryfall.com">Scryfall</a>, shown uncropped with artist credit and copyright line.<br>
+    This site is unofficial Fan Content permitted under the <a href="https://company.wizards.com/en/legal/fancontentpolicy">Fan Content Policy</a>. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC. Not affiliated with 17lands or Scryfall.</div>
   <div class="keys">Space / click: flip · ← → : navigate · 1: missed · 2: got it · [ ]: prev / next group</div>
 </main>
 

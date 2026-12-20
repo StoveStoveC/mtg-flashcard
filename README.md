@@ -52,3 +52,10 @@ Files
 - `public/analyzer/index.html`: the page.
 - `build-cards.js`: writes `public/data/cards/<SET>.json` from Scryfall for the sets in `sets.config.json` (runs in the deploy workflow). A set with no prebuilt file is fetched live from Scryfall in the browser ("Other set code…" in the set menu).
 - `test/engine.test.js`: run with `node --test`.
+
+## Credits and legal
+
+- **17lands**: win rates come from the [17lands public datasets](https://www.17lands.com/public_datasets), which 17lands licenses under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). That license allows commercial use if you give credit, link the license, and say when the data was changed. This site changes it: letter grades and every analyzer figure except GIH WR are calculated here, not by 17lands.
+- **Scryfall**: card data and images come from the [Scryfall API](https://scryfall.com/docs/api). Images are shown whole, so the artist credit and copyright line stay visible. Scryfall's guidelines say not to put its data behind a paywall.
+- **Wizards of the Coast**: card names, text, images and Magic: The Gathering belong to Wizards of the Coast. Both pages show the disclaimer from the Wizards [Fan Content Policy](https://company.wizards.com/en/legal/fancontentpolicy). That policy says fan content must stay free to access. Ads, sponsorships and donations are allowed; charging for access is not.
+- This project is not affiliated with 17lands, Scryfall or Wizards of the Coast.

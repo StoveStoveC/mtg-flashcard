@@ -35,6 +35,8 @@
   .view[hidden] { display: none !important; }
   .muted { color: var(--muted); }
   .small { font-size: 12px; }
+  .credits { margin-top: 28px; padding-top: 12px; padding-bottom: 20px; border-top: 1px solid var(--line, #2a2f38); line-height: 1.5; }
+  .credits a { color: inherit; }
 
   /* Creature view */
   #creatureView { display: grid; grid-template-columns: 300px 1fr; gap: 0; min-height: calc(100dvh - 140px); }
@@ -162,6 +164,11 @@
 <section id="tableView" class="view wrap" hidden></section>
 <section id="removalView" class="view wrap" hidden></section>
 <section id="methodView" class="view wrap" hidden></section>
+<footer class="wrap small muted credits">
+  <p><b>Credits.</b> Win rates: <a href="https://www.17lands.com/public_datasets">17lands public datasets</a>, licensed under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Only the GIH WR figures come from 17lands; every other number on this page is calculated here and is not produced or endorsed by 17lands.
+  Card data and images: <a href="https://scryfall.com">Scryfall</a>. Card images are shown uncropped, with the artist credit and copyright line as printed.</p>
+  <p>This site is unofficial Fan Content permitted under the <a href="https://company.wizards.com/en/legal/fancontentpolicy">Fan Content Policy</a>. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC. Not affiliated with 17lands or Scryfall.</p>
+</footer>
 <div class="tip" id="tip" hidden></div>
 
 <script src="engine.js"></script>
@@ -796,7 +803,7 @@ function renderMethod() {
     </ul>
     <h2>Assumptions and limits</h2>
     <ul class="assume">${E.ASSUMPTIONS.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>
-    <p class="muted small">Card data: <a href="https://scryfall.com">Scryfall</a>. Win rates: <a href="https://www.17lands.com/public_datasets">17lands public datasets</a>. Not affiliated with Scryfall, 17lands or Wizards of the Coast.</p>`;
+    <p class="muted small">Sources and credits are at the bottom of the page.</p>`;
 }
 
 function renderAll() {
