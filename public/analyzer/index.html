@@ -383,7 +383,7 @@ function renderDetail() {
       <div>
         <h2>One-on-one outcomes <span class="muted">head-on, attacking into each possible blocker, and blocking each possible attacker</span></h2>
         <div class="panel">${outcomeBars(r)}
-          <div class="legend" style="margin-top:8px"><span><i class="sq" style="background:var(--win)"></i>Kills it, survives</span><span><i class="sq" style="background:var(--trade)"></i>Trade</span><span><i class="sq" style="background:var(--stall)"></i>Bounce</span><span><i class="sq" style="background:var(--lose)"></i>Dies, it survives</span><span><i class="sq" style="background:var(--noBlock)"></i>No block possible (attacking: gets past; blocking: can't block it)</span></div>
+          <div class="legend" style="margin-top:8px"><span><i class="sq" style="background:var(--win)"></i>Wins</span><span><i class="sq" style="background:var(--trade)"></i>Trades</span><span><i class="sq" style="background:var(--stall)"></i>Bounces</span><span><i class="sq" style="background:var(--lose)"></i>Loses</span><span><i class="sq" style="background:var(--noBlock)"></i>No block possible (attacking: gets past; blocking: can't block it)</span></div>
         </div>
         <h2>Removal ladder <span class="muted">removal effects in the set that answer it, by mana spent</span></h2>
         <div class="panel">${removalLadder(r)}
@@ -465,7 +465,7 @@ function scatter(sel) {
     <div class="small muted">${{ score: "Head-on: share of creatures it kills minus share it dies to, one-on-one.", attack: "Attacking: share of blockers that can't block it, plus share it kills when blocked, minus share that kill it.", block: "Blocking: share of attackers it kills when blocking, minus share that kill it, minus share it can't block." }[k]} Range −100 to +100.</div>`;
 }
 
-const SEG_LABEL = { noBlockA: "Can't be blocked by it", noBlockB: "Can't block it", win: "Kills it, survives", trade: "Trade", stall: "Bounce", lose: "Dies, it survives" };
+const SEG_LABEL = { noBlockA: "Can't be blocked by it", noBlockB: "Can't block it", win: "Wins", trade: "Trades", stall: "Bounces", lose: "Loses" };
 // x = share of cheaper creatures that kill it (trades down; left is better),
 // y = share of pricier creatures it kills (trades up; up is better). Shares, not counts, so mana value doesn't decide the axes.
 const tradeDown = (r) => (r.combatOk && r.cheaperPool ? r.diesToCheaper.length / r.cheaperPool : null);
@@ -700,7 +700,7 @@ function evasionText(r) {
 
 function matchList(title, list, showOutcome, open) {
   const rows = list.map((v) => `<tr class="click" data-card="${esc(v.other.name)}"><td>${esc(v.other.front)}</td><td class="n">${v.other.cmc}</td><td class="n">${v.other.power}/${v.other.toughness}</td>
-    <td class="out-${v.outcome}">${{ win: "Kills it, survives", trade: "Trade", stall: "Bounce", lose: "Dies, it survives" }[v.outcome]}</td><td class="muted">${esc(kwList(v.other).join(", "))}</td></tr>`).join("");
+    <td class="out-${v.outcome}">${{ win: "Wins", trade: "Trades", stall: "Bounces", lose: "Loses" }[v.outcome]}</td><td class="muted">${esc(kwList(v.other).join(", "))}</td></tr>`).join("");
   return `<details${open ? " open" : ""}><summary>${title} (${list.length})</summary>${list.length ? `<table><thead><tr><th>Creature</th><th class="n">MV</th><th class="n">P/T</th><th>Result for ${esc(state.selected.cr.front)}</th><th>Keywords</th></tr></thead><tbody>${rows}</tbody></table>` : `<p class="muted">None.</p>`}</details>`;
 }
 
