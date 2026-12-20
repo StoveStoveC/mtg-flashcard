@@ -17,7 +17,7 @@
 
   const ASSUMPTIONS = [
     "Combat is one creature against one creature, with no pump spells, auras, equipment, or other cards on the battlefield.",
-    "Head-on numbers (combat score, dies to cheaper, kills pricier) ignore who is attacking. The attacking and blocking scores add evasion: a creature that can't legally block or be blocked counts as getting past or failing to block. For a menace attacker, the attacking score is computed over every pair of creatures in the set as a double block. When blocking a menace creature, it assumes this creature has a partner.",
+    "Head-on numbers (combat score, dies to cheaper, kills pricier) ignore who is attacking. The attacking and blocking scores add evasion: a creature that can't legally block or be blocked counts as getting past or failing to block. For a menace attacker (in pairs-of-blockers mode), the attacking score counts every pair of creatures in the set as a double block: (pairs that don't kill it - pairs that kill it) / all pairs. In single-blocker mode menace is ignored. When blocking a menace creature, it assumes this creature has a partner.",
     "Combat keywords modeled: first strike, double strike, deathtouch, indestructible. Evasion (flying, reach, skulk, \"can't be blocked\", \"can't be blocked by ...\", \"can't block\", defender) is read only from the creature's own text. It changes the attacking/blocking scores and the Evasion section, not the head-on numbers. Abilities that grant evasion to other creatures, or only for a turn, or only under a condition, are ignored.",
     "Power and toughness are printed values plus '+1/+1 counters it enters with'. Conditional bonuses (\"gets +1/+1 as long as...\") are ignored. Creatures with * in power or toughness are excluded from combat numbers.",
     "Removal is read from oracle text with pattern matching. Each removal effect's 'Parsed as' line shows what the parser understood. Unrecognized wording is not counted.",
@@ -631,6 +631,7 @@
   // Menace attacker: every pair of other creatures is one possible block. A pair where either creature can't
   // legally block it (flying, skulk, ...) counts as "can't block it". Each legal pair is a double block (multiBlock).
   // win = kills at least one blocker and survives; trade = kills at least one and dies; stall = no kills, survives.
+  // Score = (pairs that don't kill it - pairs that kill it) / all pairs. Kills are reported but not scored.
   function menaceAttack(cr, vs) {
     const others = vs.map((v) => ({ o: v.other, legal: v.blockedByScore }));
     const c = { n: 0, noBlock: 0, win: 0, trade: 0, stall: 0, lose: 0, kills: 0, dies: 0, killsBoth: 0, pairs: true };
@@ -646,15 +647,17 @@
       if (f.attDies) c.dies++;
     }
     if (!c.n) return c;
-    c.score = (c.noBlock + c.kills - c.dies) / c.n;
-    c.safePct = (c.noBlock + c.win + c.stall) / c.n;
+    // Pair metric: pairs that don't kill it (including pairs that can't block it) vs pairs that do.
+    c.survive = c.n - c.dies;
+    c.score = (c.survive - c.dies) / c.n;
+    c.safePct = c.survive / c.n;
     return c;
   }
 
-  function roleScores(cr, vs, role) {
+  function roleScores(cr, vs, role, menaceMode) {
     if (cr.power == null || cr.toughness == null) return null;
     if (role === "attack" && cr.kw.defender) return { n: 0, unable: "defender" };
-    if (role === "attack" && cr.kw.menace) return menaceAttack(cr, vs);
+    if (role === "attack" && cr.kw.menace && menaceMode !== "single") return menaceAttack(cr, vs);
     const list = role === "attack" ? vs : vs.filter((v) => !v.other.kw.defender);
     const c = { n: list.length, noBlock: 0, win: 0, trade: 0, stall: 0, lose: 0, kills: 0, dies: 0 };
     for (const v of list) {
@@ -674,6 +677,7 @@
     const includeSweepers = opts.includeSweepers !== false;
     const includePacify = opts.includePacify !== false;
     const includeSituational = opts.includeSituational !== false;
+    const menaceMode = opts.menaceMode === "single" ? "single" : "pairs";
     const { creatures } = prep;
     const removal = prep.removal.filter((r) =>
       (includeSweepers || !r.sweeper) && (includePacify || r.kind !== "pacify") &&
@@ -724,8 +728,8 @@
       const cheapestCommon = commonHits[0] || null;
 
       return {
-        cr, combatOk, vs, all, same, attack: roleScores(cr, vs, "attack"), block: roleScores(cr, vs, "block"),
-        attackSame: roleScores(cr, vs.filter((v) => v.other.cmc === cr.cmc), "attack"), blockSame: roleScores(cr, vs.filter((v) => v.other.cmc === cr.cmc), "block"), diesToCheaper, killsPricier, cheaperPool, pricierPool,
+        cr, combatOk, vs, all, same, attack: roleScores(cr, vs, "attack", menaceMode), block: roleScores(cr, vs, "block"),
+        attackSame: roleScores(cr, vs.filter((v) => v.other.cmc === cr.cmc), "attack", menaceMode), blockSame: roleScores(cr, vs.filter((v) => v.other.cmc === cr.cmc), "block"), diesToCheaper, killsPricier, cheaperPool, pricierPool,
         evasion: { blockers: blockers.length, pool: vs.length, goodBlocks, badBlocks },
         removal: { hits: remHits, cheapest, cheapestCommon, exposure, exposureW, pool: counted.length },
       };
@@ -750,7 +754,7 @@
         r.pct[k] = { all: percentile(results.map(get), v), same: percentile(results.filter((o) => o.cr.cmc === r.cr.cmc).map(get), v) };
       }
     }
-    return { results, removal, counted, opts: { includeSweepers, includePacify, includeSituational } };
+    return { results, removal, counted, opts: { includeSweepers, includePacify, includeSituational, menaceMode } };
   }
 
   // Share of values strictly below v, plus half of ties, among non-null values (0..1). null if v is null.

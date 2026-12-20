@@ -170,3 +170,18 @@ test("menace attacking score runs over pairs of blockers", () => {
   assert.equal(m.dies, 3);              // every pair deals >= 2 damage
   assert.equal(m.kills, 3);             // 3 power always kills at least one
 });
+
+test("menace pair score = (pairs that don't kill - pairs that kill) / pairs; single mode ignores menace", () => {
+  const cards = [
+    card("Menacer", { cost: "{2}{R}", p: "3", t: "3", text: "Menace", keywords: ["Menace"] }),
+    card("Bear", { cost: "{1}{G}", p: "2", t: "2" }),
+    card("Elf", { cost: "{G}", p: "1", t: "1" }),
+    card("Bird", { cost: "{1}{W}", p: "1", t: "1", text: "Flying", keywords: ["Flying"] }),
+  ];
+  // Pairs: Bear+Elf (3 dmg, kills), Bear+Bird (3, kills), Elf+Bird (2, doesn't)
+  const pairs = E.analyzeSet(E.prepareSet(cards)).results.find((r) => r.cr.name === "Menacer").attack;
+  assert.equal(pairs.dies, 2); assert.equal(pairs.survive, 1);
+  assert.equal(pairs.score, (1 - 2) / 3);
+  const single = E.analyzeSet(E.prepareSet(cards), { menaceMode: "single" }).results.find((r) => r.cr.name === "Menacer").attack;
+  assert.equal(single.pairs, undefined); assert.equal(single.n, 3); assert.equal(single.dies, 0);
+});

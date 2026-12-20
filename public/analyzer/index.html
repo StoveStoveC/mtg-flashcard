@@ -180,7 +180,7 @@ const store = {
 const state = {
   set: null, cards: null, prep: null, analysis: null, ratings: null, selected: null,
   colors: new Set(), search: "", sort: store.get("sort", "score"),
-  opts: store.get("opts", { includeSweepers: true, includePacify: true, includeSituational: true }),
+  opts: Object.assign({ includeSweepers: true, includePacify: true, includeSituational: true, menaceMode: "pairs" }, store.get("opts", {})),
   tableSort: { key: "score", dir: -1 },
   scatterMetric: store.get("scatterMetric", "score"),
 };
@@ -357,7 +357,7 @@ function renderDetail() {
           ${tile("Removal that answers it", `${rem.hits.length} of ${rem.pool}`, `${pct(rem.exposureW)} weighted by how often each rarity is opened`)}
           ${tile("Head-on score", r.combatOk ? fmtScore(r.all.score) : "–", r.combatOk ? `kills ${pct(r.all.killPct)} of creatures, dies to ${pct(r.all.diePct)}` : "")}
           ${tile("Attacking score", attackVal(r), r.attack && r.attack.n ? (r.attack.pairs
-            ? `menace: ${pct(r.attack.noBlock / r.attack.n)} of ${r.attack.n.toLocaleString()} blocking pairs can't block it; it gets past or survives ${pct(r.attack.safePct)}`
+            ? `menace, pairs: ${r.attack.dies.toLocaleString()} of ${r.attack.n.toLocaleString()} pairs kill it; ${r.attack.survive.toLocaleString()} don't (${pct(r.attack.safePct)})`
             : `${pct(r.attack.noBlock / r.attack.n)} can't block it; it gets past or survives ${pct(r.attack.safePct)} of blockers`) : "")}
           ${tile("Blocking score", r.block && r.block.n ? fmtScore(r.block.score) : "–", r.block && r.block.n ? `blocks and survives ${pct(r.block.safePct)} of attackers; can't block ${pct(r.block.noBlock / r.block.n)}` : "")}
           ${state.ratings ? tile(`17lands GIH WR (${esc(state.ratings.format)})`, gih == null ? "–" : pct(gih, 1), gih == null ? "not enough games" : `${ord(r.pct.gih.all)} percentile of creatures`) : ""}
@@ -365,6 +365,7 @@ function renderDetail() {
       </div>
     </div>
 
+    ${cr.kw.menace && r.combatOk ? menaceToggle() : ""}
     <h2>How it stacks up <span class="muted">percentile: 100th = best in set. Gray = all creatures, blue = same mana value (${sameN} creatures)</span></h2>
     <div class="panel">${percentileRows(r)}</div>
 
@@ -402,6 +403,13 @@ function renderDetail() {
   bindChartHover(el);
 }
 
+function menaceToggle() {
+  const m = state.opts.menaceMode;
+  const b = (v, l) => `<button class="btn small" data-menace="${v}" aria-pressed="${m === v}" style="${m === v ? "background:var(--accent);border-color:var(--accent);color:#fff" : ""}">${l}</button>`;
+  return `<div class="panel small" style="margin-top:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+    <span>Menace, attacking numbers:</span>${b("single", "Single blockers")}${b("pairs", "Pairs of blockers")}
+    <span class="muted">${m === "pairs" ? "Every pair of other creatures is a possible double block. Score = (pairs that don't kill it − pairs that kill it) ÷ all pairs." : "Menace ignored: scored against one blocker at a time, like any other creature."} Applies to all menace creatures.</span></div>`;
+}
 const attackVal = (r) => (!r.attack ? "–" : r.attack.unable ? "can't attack" : fmtScore(r.attack.score));
 const METRIC_LABEL = { score: "Head-on score", attack: "Attacking score", block: "Blocking score" };
 const metricOf = (r, k) => (k === "score" ? (r.combatOk ? r.all.score : null) : r[k] && r[k].score != null ? r[k].score : null);
@@ -625,13 +633,15 @@ function renderMethod() {
       <label><input type="checkbox" data-opt="includeSweepers" ${o.includeSweepers ? "checked" : ""}> Count sweepers (damage/destroy to all creatures)</label>
       <label><input type="checkbox" data-opt="includePacify" ${o.includePacify ? "checked" : ""}> Count "can't attack or block" auras</label>
       <label><input type="checkbox" data-opt="includeSituational" ${o.includeSituational ? "checked" : ""}> Count situational removal (only attacking/blocking/tapped)</label>
+      <label>Menace attackers scored against
+        <select class="field small" data-opt="menaceMode"><option value="pairs" ${o.menaceMode !== "single" ? "selected" : ""}>pairs of blockers</option><option value="single" ${o.menaceMode === "single" ? "selected" : ""}>single blockers (menace ignored)</option></select></label>
     </div>
     <h2>Definitions</h2>
     <ul class="assume">
       <li><b>Dies to cheaper creatures</b>: other creatures in the set with lower mana value whose one-on-one combat damage kills this creature (whether or not they also die).</li>
       <li><b>Kills pricier creatures</b>: other creatures with higher mana value that this creature kills one-on-one (whether or not it also dies). This is the app's reading of "trades up".</li>
       <li><b>Head-on score</b>: (creatures it kills − creatures that kill it) ÷ creatures compared, ignoring evasion. +100 kills everything and dies to nothing; −100 the reverse.</li>
-      <li><b>Attacking score</b>: this creature attacks into each other creature. (blockers that can't legally block it + blockers it kills − blockers that kill it) ÷ creatures compared. Flying, skulk, "can't be blocked" and "can't be blocked by …" count. <b>Menace</b>: every pair of other creatures in the set is one possible block. A pair counts as "can't block it" if either creature can't legally block it; otherwise the two blockers fight it together, and it splits its damage between them in the way that's best for it (most blockers killed, avoiding its own death). The same formula then runs over pairs instead of single creatures. Duplicate copies of the same card aren't paired.</li>
+      <li><b>Attacking score</b>: this creature attacks into each other creature. (blockers that can't legally block it + blockers it kills − blockers that kill it) ÷ creatures compared. Flying, skulk, "can't be blocked" and "can't be blocked by …" count. <b>Menace</b> (toggle: pairs or single blockers). Pairs: every pair of other creatures in the set is one possible double block. The two blockers fight it together, and it splits its damage between them in the way that's best for it. Attacking score = (pairs that don't kill it − pairs that kill it) ÷ all pairs; a pair where either creature can't legally block it counts as not killing it. Kills of blockers are reported but not part of this score, so it is a different formula from the single-blocker score. Duplicate copies of the same card aren't paired. Single blockers: menace is ignored.</li>
       <li><b>Blocking score</b>: each other creature attacks into this one. (attackers it kills − attackers that kill it − attackers it can't legally block) ÷ creatures compared. Defenders are left out because they never attack. A creature that can't block scores −100. Against a menace attacker it assumes this creature has a partner and scores the one-on-one result.</li>
       <li><b>Cheapest removal it dies to</b>: the lowest-cost counted removal effect in the set that removes it, after restrictions, toughness, hexproof, ward and indestructible.</li>
       <li><b>Removal exposure</b>: share of the set's counted removal effects that answer it, weighted by rarity (common 10, uncommon 3, rare 0.7, mythic 0.15 per card). These weights are an approximation of how often each rarity is opened, not official collation numbers.</li>
@@ -685,6 +695,7 @@ function selectTab(id) {
 
 document.addEventListener("click", (e) => {
   const tab = e.target.closest(".tab"); if (tab) return selectTab(tab.dataset.view);
+  const mb = e.target.closest("[data-menace]"); if (mb) return setOpt("menaceMode", mb.dataset.menace);
   const item = e.target.closest("#list .item"); if (item) return openCard(item.dataset.name);
   const th = e.target.closest("#tableView th[data-key]");
   if (th) { const k = th.dataset.key; state.tableSort = { key: k, dir: state.tableSort.key === k ? -state.tableSort.dir : (tableCols.find((c) => c.key === k).text ? 1 : -1) }; return renderTable(); }
@@ -697,13 +708,19 @@ $("#detail").addEventListener("change", (e) => {
 });
 $("#search").addEventListener("input", (e) => { state.search = e.target.value; renderList(); if (!$("#tableView").hidden) renderTable(); });
 $("#sortSel").addEventListener("change", (e) => { state.sort = e.target.value; store.set("sort", state.sort); renderList(); });
-$("#methodView").addEventListener("change", (e) => {
-  const k = e.target.dataset.opt; if (!k) return;
-  state.opts[k] = e.target.checked; store.set("opts", state.opts);
+function setOpt(k, v) {
+  state.opts[k] = v; store.set("opts", state.opts);
   const name = state.selected && state.selected.cr.name;
+  const y = window.scrollY;
   analyze();
   state.selected = state.analysis.results.find((r) => r.cr.name === name) || state.analysis.results[0];
-  renderList(); renderDetail();
+  renderList(); renderDetail(); window.scrollTo(0, y);
+  if (!$("#tableView").hidden) renderTable();
+  if (!$("#methodView").hidden) renderMethod();
+}
+$("#methodView").addEventListener("change", (e) => {
+  const k = e.target.dataset.opt; if (!k) return;
+  setOpt(k, e.target.type === "checkbox" ? e.target.checked : e.target.value);
 });
 document.addEventListener("keydown", (e) => {
   if (e.target.matches("input, select, textarea") || $("#creatureView").hidden) return;
