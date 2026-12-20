@@ -6,43 +6,52 @@
 <title>Limited Grade Flash Cards</title>
 <style>
   :root {
-    --bg: #14161a; --panel: #1d2026; --line: #2d313a; --text: #e8e9ec; --muted: #9aa0ab;
+    --bg: #14161a; --panel: #1b1e24; --panel2: #23272e; --line: #2b2f38; --text: #e8e9ec; --muted: #9aa0ab; --faint: #6d7380;
     --accent: #5b8def; --good: #3fae6a; --bad: #d4544d;
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   html, body { margin: 0; background: var(--bg); color: var(--text);
-    font: 15px/1.4 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    font: 15px/1.45 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
   body { min-height: 100dvh; display: flex; flex-direction: column; }
-  header { display: flex; align-items: center; gap: 12px; padding: 10px 14px;
-    border-bottom: 1px solid var(--line); background: var(--panel); }
-  header h1 { font-size: 16px; margin: 0; font-weight: 600; flex: 1; }
   button, input, select { font: inherit; color: inherit; }
-  .btn { background: #2a2e37; border: 1px solid var(--line); border-radius: 8px;
-    padding: 7px 12px; cursor: pointer; }
+  header { display: flex; align-items: center; gap: 8px 10px; padding: 10px 16px; flex-wrap: wrap;
+    border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 5; }
+  header h1 { font-size: 16px; margin: 0 6px 0 0; font-weight: 650; white-space: nowrap; }
+  .spacer { flex: 1; }
+  .btn { background: #262a32; border: 1px solid var(--line); border-radius: 8px; padding: 7px 12px; cursor: pointer;
+    color: var(--text); text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
   .btn:hover { border-color: #444a56; }
-  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn:disabled { opacity: .4; cursor: default; }
+  .btn.ghost { background: none; }
+  .badge { background: var(--accent); color: #fff; border-radius: 999px; font-size: 11px; padding: 0 6px; min-width: 18px; text-align: center; }
+  .badge[hidden] { display: none; }
+  .field { background: #262a32; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; max-width: 100%; }
+  @media (max-width: 640px) { header .pickers { order: 3; width: 100%; display: flex; gap: 8px; } header .pickers .field { flex: 1; min-width: 0; } }
 
-  #filters { background: var(--panel); border-bottom: 1px solid var(--line);
-    padding: 12px 14px; display: grid; gap: 12px; }
+  #filters { background: var(--panel); border-bottom: 1px solid var(--line); padding: 14px 16px; }
   #filters[hidden] { display: none; }
-  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-  .row > label.title { width: 72px; color: var(--muted); font-size: 13px; }
-  .field { background: #2a2e37; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+  .fgrid { display: grid; grid-template-columns: 70px 1fr; gap: 10px 12px; align-items: center; max-width: 820px; }
+  .fgrid > .lbl { color: var(--muted); font-size: 13px; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
   .chip { position: relative; }
   .chip input { position: absolute; opacity: 0; pointer-events: none; }
-  .chip span { display: inline-block; min-width: 38px; text-align: center; padding: 6px 10px;
-    border-radius: 999px; border: 1px solid var(--line); background: #2a2e37; cursor: pointer;
-    user-select: none; font-size: 13px; }
+  .chip span { display: inline-block; min-width: 34px; text-align: center; padding: 4px 10px;
+    border-radius: 999px; border: 1px solid var(--line); background: #262a32; cursor: pointer; user-select: none; font-size: 13px; }
   .chip input:checked + span { background: var(--accent); border-color: var(--accent); color: #fff; }
   .chip input:focus-visible + span { outline: 2px solid #fff; }
-  .hint { color: var(--muted); font-size: 12px; }
+  .field.sm { padding: 4px 8px; font-size: 13px; }
+  .inl { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 12px; margin-top: 12px; max-width: 820px; }
 
-  main { flex: 1; display: flex; flex-direction: column; align-items: center;
-    padding: 16px 12px 24px; gap: 14px; }
-  #status { color: var(--muted); min-height: 20px; text-align: center; }
-  #status.error { color: var(--bad); }
+  main { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 12px 12px 20px; gap: 12px; }
+  #status { color: var(--faint); font-size: 12px; min-height: 18px; text-align: center; }
+  #status.error { color: var(--bad); font-size: 14px; max-width: 600px; }
+  .progress { width: min(88vw, 360px); height: 3px; background: var(--line); border-radius: 2px; overflow: hidden; }
+  .progress i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+  .progress[hidden] { display: none; }
 
-  .stage { perspective: 1400px; width: min(88vw, 360px); aspect-ratio: 488 / 680; }
+  .stage { perspective: 1400px; width: min(88vw, 360px, calc((100dvh - 250px) * 488 / 680)); min-width: 220px; aspect-ratio: 488 / 680; }
   .card { position: relative; width: 100%; height: 100%; transform-style: preserve-3d;
     transition: transform .45s cubic-bezier(.2,.7,.2,1); cursor: pointer; }
   .card.flipped { transform: rotateY(180deg); }
@@ -52,122 +61,117 @@
   .front img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .front .noimg { padding: 20px; text-align: center; font-size: 20px; }
   .back { transform: rotateY(180deg); background: var(--panel); border: 1px solid var(--line);
-    display: flex; flex-direction: column; align-items: center; justify-content: center;
-    padding: 22px; text-align: center; gap: 6px; }
-  .back .name { font-size: 17px; font-weight: 600; }
+    display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px; text-align: center; gap: 4px; }
+  .back .name { font-size: 17px; font-weight: 650; }
   .back .meta { color: var(--muted); font-size: 13px; }
-  .grade { font-size: 96px; font-weight: 800; line-height: 1; margin: 10px 0 4px; letter-spacing: -2px; }
+  .grade { font-size: 104px; font-weight: 800; line-height: 1; margin: 12px 0 6px; letter-spacing: -2px; }
   .stats { width: 100%; margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px;
-    display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; text-align: left; font-size: 13px; }
-  .stats div span { display: block; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
-  .stats div b { font-size: 16px; font-weight: 600; }
+    display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; text-align: left; }
+  .stats div span { display: block; color: var(--faint); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+  .stats div b { font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
 
-  .controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: center; }
-  .judge { display: flex; gap: 8px; }
-  .judge .btn { min-width: 110px; }
+  .actions { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; width: min(92vw, 400px); }
+  .actions[hidden] { display: none; }
+  .actions .arrow { width: 44px; height: 44px; justify-content: center; padding: 0; font-size: 16px; }
+  .judge { display: flex; gap: 8px; justify-content: center; min-height: 44px; align-items: center; }
+  .judge .btn { flex: 1; justify-content: center; height: 44px; }
   .judge .ok { background: #1f3a2a; border-color: var(--good); }
   .judge .no { background: #3a1f1f; border-color: var(--bad); }
-  .judge[aria-hidden="true"] { visibility: hidden; }
-  #groupNav { display: flex; gap: 8px; align-items: center; justify-content: center; flex-wrap: wrap; }
+  .judge[aria-hidden="true"] .btn { display: none; }
+  .judge[aria-hidden="true"]::after { content: "Tap the card to see its grade"; color: var(--faint); font-size: 13px; }
+  .subbar { display: flex; gap: 6px 12px; align-items: center; justify-content: center; flex-wrap: wrap; color: var(--muted); font-size: 13px; }
+  .subbar[hidden] { display: none; }
+  .subbar .btn { padding: 4px 10px; font-size: 13px; }
+  #counter { font-variant-numeric: tabular-nums; }
+  #score:empty { display: none; }
+  #groupNav { display: flex; gap: 8px; align-items: center; justify-content: center; }
   #groupNav[hidden] { display: none; }
-  #groupLabel { font-weight: 600; min-width: 120px; text-align: center; }
-  #counter { color: var(--muted); font-variant-numeric: tabular-nums; min-width: 90px; text-align: center; }
-  #score { color: var(--muted); font-size: 13px; }
-  .keys { color: var(--muted); font-size: 12px; text-align: center; }
-  .credit { color: var(--muted); font-size: 12px; text-align: center; order: 99; max-width: 720px; margin: 0 auto; line-height: 1.5; }
-  .credit a { color: inherit; }
+  #groupNav .btn { padding: 4px 10px; font-size: 13px; }
+  #groupLabel { font-weight: 600; font-size: 13px; min-width: 110px; text-align: center; }
+  .keys { color: var(--faint); font-size: 12px; text-align: center; }
   @media (hover: none) { .keys { display: none; } }
+  footer { padding: 14px 16px 20px; border-top: 1px solid var(--line); color: var(--faint); font-size: 12px; line-height: 1.5; }
+  footer p { margin: 4px auto; max-width: 900px; text-align: center; }
+  footer a { color: inherit; }
 </style>
 </head>
 <body>
 <header>
-  <h1>Limited Grade Flash Cards <small style="color:var(--muted);font-weight:400">v10</small></h1>
-  <a class="btn" href="analyzer/" style="text-decoration:none">Set analyzer</a>
-  <button class="btn" id="toggleFilters" aria-expanded="true">Filters</button>
+  <h1>Flash Cards</h1>
+  <div class="pickers">
+    <select class="field" id="set" aria-label="Set"><option value="">Loading sets…</option></select>
+    <select class="field" id="format" aria-label="17lands format"><option value="PremierDraft">Premier Draft</option></select>
+  </div>
+  <span class="spacer"></span>
+  <button class="btn" id="toggleFilters" aria-expanded="false" aria-controls="filters">Filters <span class="badge" id="filterCount" hidden></span></button>
+  <a class="btn" href="analyzer/">Set analyzer</a>
 </header>
 
-<section id="filters">
-  <div class="row">
-    <label class="title" for="set">Set</label>
-    <select class="field" id="set" style="max-width:100%"><option value="">Loading sets…</option></select>
-    <select class="field" id="format">
-      <option value="PremierDraft">PremierDraft</option>
-    </select>
-    <button class="btn primary" id="load">Load</button>
+<section id="filters" hidden>
+  <div class="fgrid">
+    <span class="lbl">Colors</span>
+    <div class="row"><div class="row" id="colors"></div>
+      <select class="field sm" id="colorMode" aria-label="How colors match">
+        <option value="within">fits within</option>
+        <option value="any">has any</option>
+        <option value="exact">exactly</option>
+      </select></div>
+    <span class="lbl">Rarity</span><div class="row" id="rarities"></div>
+    <span class="lbl">Grade</span><div class="row" id="grades"></div>
+    <span class="lbl">Order</span>
+    <div class="row">
+      <select class="field sm" id="order" aria-label="Order">
+        <option value="shuffle">Shuffled</option>
+        <option value="best">Best first</option>
+        <option value="worst">Worst first</option>
+        <option value="name">A–Z</option>
+      </select>
+      <label class="inl" title="Cards drawn in fewer games than this get no grade (shown as ?)">Min. games <input class="field sm" id="minGames" type="number" min="0" step="50" style="width:80px"></label>
+    </div>
+    <span class="lbl">Groups</span>
+    <div class="row">
+      <label class="chip"><input type="checkbox" id="groupMode"><span>Study in groups</span></label>
+      <label class="inl">of <input class="field sm" id="groupSize" type="number" min="2" max="500" step="1" style="width:70px"> cards</label>
+    </div>
   </div>
-  <div class="row">
-    <label class="title">Colors</label>
-    <div class="row" id="colors"></div>
-  </div>
-  <div class="row">
-    <label class="title"></label>
-    <select class="field" id="colorMode">
-      <option value="within">Card fits within selected colors</option>
-      <option value="any">Card has any selected color</option>
-      <option value="exact">Card's colors exactly match selection</option>
-    </select>
-  </div>
-  <div class="row">
-    <label class="title">Rarity</label>
-    <div class="row" id="rarities"></div>
-  </div>
-  <div class="row">
-    <label class="title">Grade</label>
-    <div class="row" id="grades"></div>
-  </div>
-  <div class="row">
-    <label class="title">Order</label>
-    <select class="field" id="order">
-      <option value="shuffle">Shuffled</option>
-      <option value="best">Best grade first</option>
-      <option value="worst">Worst grade first</option>
-      <option value="name">Alphabetical</option>
-    </select>
-    <label class="title" for="minGames" style="width:auto;margin-left:8px">Min. games in hand</label>
-    <input class="field" id="minGames" type="number" min="0" step="50" style="width:90px">
-  </div>
-  <div class="row">
-    <label class="title">Groups</label>
-    <label class="chip"><input type="checkbox" id="groupMode"><span>Study in groups</span></label>
-    <label for="groupSize" class="hint" style="font-size:13px">Cards per group</label>
-    <input class="field" id="groupSize" type="number" min="2" max="500" step="1" style="width:80px">
-  </div>
-  <div class="hint">Grades are relative to the set: each card's Games-in-Hand win rate (GIH WR) is compared
-    with the set average, using the same cutoffs as 17lands. Cards below the minimum sample show “?”.
-    Stats are computed from 17lands' public game data, which is updated less often than their website.
-    Colors are color identity (a card with a green ability cost counts as green).</div>
+  <div class="hint">Grades compare each card's win rate when drawn (GIH WR) with the set average, on 17lands' scale. Colors are color identity.</div>
 </section>
 
 <main>
-  <div id="status">Pick a set and press Load.</div>
+  <div id="status">Loading…</div>
+  <div class="progress" id="progress" hidden><i></i></div>
   <div class="stage" id="stage" hidden>
     <div class="card" id="card" role="button" tabindex="0" aria-label="Flip card">
       <div class="face front" id="front"></div>
       <div class="face back" id="back"></div>
     </div>
   </div>
-  <div class="judge" id="judge" aria-hidden="true">
-    <button class="btn no" id="missed">Missed it</button>
-    <button class="btn ok" id="gotIt">Got it</button>
+  <div class="actions" id="nav" hidden>
+    <button class="btn arrow" id="prev" aria-label="Previous card">◀</button>
+    <div class="judge" id="judge" aria-hidden="true">
+      <button class="btn no" id="missed">Missed it</button>
+      <button class="btn ok" id="gotIt">Got it</button>
+    </div>
+    <button class="btn arrow" id="next" aria-label="Next card">▶</button>
   </div>
-  <div class="controls" id="nav" hidden>
-    <button class="btn" id="prev">◀ Prev</button>
+  <div class="subbar" id="subbar" hidden>
     <span id="counter"></span>
-    <button class="btn" id="next">Next ▶</button>
-    <button class="btn" id="reshuffle">Restart</button>
-    <button class="btn" id="reviewMissed" hidden>Review missed</button>
+    <span id="score"></span>
+    <button class="btn ghost" id="reviewMissed" hidden>Review missed</button>
+    <button class="btn ghost" id="reshuffle">Restart</button>
   </div>
   <div id="groupNav" hidden>
-    <button class="btn" id="prevGroup">◀ Prev group</button>
+    <button class="btn ghost" id="prevGroup">◀ Group</button>
     <span id="groupLabel"></span>
-    <button class="btn" id="nextGroup">Next group ▶</button>
+    <button class="btn ghost" id="nextGroup">Group ▶</button>
   </div>
-  <div id="score"></div>
-  <div class="credit">Win rates: <a href="https://www.17lands.com/public_datasets">17lands public datasets</a>, licensed under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Letter grades are calculated here from that data and are not 17lands' own grades unless the card says so.
-    Card images: <a href="https://scryfall.com">Scryfall</a>, shown uncropped with artist credit and copyright line.<br>
-    This site is unofficial Fan Content permitted under the <a href="https://company.wizards.com/en/legal/fancontentpolicy">Fan Content Policy</a>. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC. Not affiliated with 17lands or Scryfall.</div>
-  <div class="keys">Space / click: flip · ← → : navigate · 1: missed · 2: got it · [ ]: prev / next group</div>
+  <div class="keys">Space: flip · ← →: move · 1: missed · 2: got it · [ ]: change group</div>
 </main>
+<footer>
+  <p>Win rates: <a href="https://www.17lands.com/public_datasets">17lands public datasets</a>, licensed under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Letter grades are calculated here from that data and are not 17lands' own grades unless the card says so.
+    Card images: <a href="https://scryfall.com">Scryfall</a>, shown uncropped with artist credit and copyright line.</p>
+  <p>This site is unofficial Fan Content permitted under the <a href="https://company.wizards.com/en/legal/fancontentpolicy">Fan Content Policy</a>. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC. Not affiliated with 17lands or Scryfall.</p>
+</footer>
 
 <script>
 const COLORS = [
@@ -288,7 +292,7 @@ const getJson = async (url) => {
   const saved = store.get("set", "");
   $("set").value = setInfo.some((x) => x.set === saved) ? saved : setInfo[0].set;
   fillFormats();
-  if (saved && $("set").value === saved) loadSet(); // pick up where you left off
+  loadSet(); // load right away: the last set you used, or the newest one
 })();
 async function fetchRatings(set, format) {
   const prebuilt = staticSets.some((x) => x.set === set && x.formats.includes(format));
@@ -300,14 +304,24 @@ async function fetchRatings(set, format) {
     throw e;
   }
 }
-$("set").addEventListener("change", fillFormats);
+$("set").addEventListener("change", () => { fillFormats(); loadSet(); });
+$("format").addEventListener("change", loadSet);
 
-$("toggleFilters").onclick = () => {
-  const f = $("filters");
-  f.hidden = !f.hidden;
-  $("toggleFilters").setAttribute("aria-expanded", String(!f.hidden));
-};
-$("load").onclick = loadSet;
+// Filters drawer: closed by default; remembers whether you left it open.
+function showFilters(open) {
+  $("filters").hidden = !open;
+  $("toggleFilters").setAttribute("aria-expanded", String(open));
+  store.set("filtersOpen", open);
+}
+showFilters(store.get("filtersOpen", false));
+$("toggleFilters").onclick = () => showFilters($("filters").hidden);
+// Badge on the Filters button: how many filters narrow the deck.
+function updateFilterCount() {
+  const narrowed = [["colors", COLORS], ["rarities", RARITIES], ["grades", GRADES]]
+    .filter(([id, all]) => checkedValues($(id)).length < all.length).length + (groupMode() ? 1 : 0);
+  $("filterCount").textContent = narrowed;
+  $("filterCount").hidden = !narrowed;
+}
 
 // ---------- data ----------
 function status(msg, isError = false) {
@@ -321,13 +335,13 @@ async function loadSet() {
   if (!set) return status("Pick a set.", true);
   store.set("set", set); store.set("format", format);
   const prebuilt = staticSets.some((x) => x.set === set && x.formats.includes(format));
-  status(prebuilt ? `Loading ${set} ${format}…` : `Loading ${set} ${format}… The first load of a set downloads 17lands' game file and can take a minute or two.`);
-  $("stage").hidden = true; $("nav").hidden = true;
+  status(prebuilt ? `Loading ${set}…` : `Loading ${set}… The first load of a set downloads 17lands' game file and can take a minute or two.`);
+  $("stage").hidden = true; $("nav").hidden = true; $("subbar").hidden = true; $("progress").hidden = true; $("groupNav").hidden = true;
   try {
     const resp = await fetchRatings(set, format);
     const data = Array.isArray(resp) ? resp : resp.cards;
     if (!Array.isArray(data) || !data.length) throw new Error(`No 17lands data for ${set} / ${format}.`);
-    dataNote = resp.last_updated ? ` · 17lands public data, updated ${resp.last_updated}, ${Number(resp.games).toLocaleString()} games` : "";
+    dataNote = resp.last_updated ? ` · ${Number(resp.games).toLocaleString()} games, data from ${resp.last_updated}` : "";
     allCards = data.map((c) => ({
       name: c.name || c.card_name || "Unknown card",
       color: String(c.color || c.colors || "").toUpperCase(),
@@ -374,7 +388,6 @@ async function loadSet() {
     regrade();
     results = {}; reviewOnly = null;
     onFilterChange();
-    if (window.innerWidth < 700) { $("filters").hidden = true; $("toggleFilters").setAttribute("aria-expanded", "false"); }
   } catch (e) {
     status(`Could not load data: ${e.message}`, true);
   }
@@ -440,6 +453,7 @@ function onFilterChange() {
   const order = $("order").value;
   store.set("colors", colors); store.set("rarities", rarities);
   store.set("colorMode", mode); store.set("order", order);
+  updateFilterCount();
   if (!allCards.length) return;
 
   deck = allCards.filter((c) => rarities.includes(c.rarity) && matchesColor(c, colors, mode) &&
@@ -454,12 +468,12 @@ function onFilterChange() {
   else deck.sort((a, b) => a.name.localeCompare(b.name));
 
   if (!deck.length) {
-    $("stage").hidden = true; $("nav").hidden = true; $("groupNav").hidden = true; $("judge").setAttribute("aria-hidden", "true");
-    return status("No cards match these filters.");
+    $("stage").hidden = true; $("nav").hidden = true; $("subbar").hidden = true; $("progress").hidden = true; $("groupNav").hidden = true;
+    return status("No cards match these filters. Open Filters to widen them.");
   }
   const graded = deck.filter((c) => c.grade).length;
-  status(`${$("set").value.toUpperCase()} · ${deck.length} cards (${graded} graded on ${metric})` + dataNote);
-  $("stage").hidden = false; $("nav").hidden = false;
+  status(`${deck.length} cards · ${graded} graded${metric !== "GIH WR" ? ` on ${metric}` : ""}` + dataNote);
+  $("stage").hidden = false; $("nav").hidden = false; $("subbar").hidden = false; $("progress").hidden = false;
   group = groupMode() ? Math.min(store.get("group_" + deckKey(), 0), groupCount() - 1) : 0;
   buildView();
 }
@@ -540,20 +554,20 @@ function render() {
       <div class="name">${esc(c.name)}</div>
       <div class="meta">${esc(cap(c.rarity))} · ${esc(c.color || "Colorless")}</div>
       <div class="grade" style="color:${gColor}">${letter}</div>
-      <div class="meta">${!c.grade ? "Not enough data to grade"
-        : c.gradeSource === "17lands" ? `17lands grade · ${metric} ${pct(c.gih)}`
-        : `Computed grade · ${metric} ${pct(c.gih)} (${c.z >= 0 ? "+" : ""}${c.z.toFixed(2)} SD vs. set)`}</div>
+      <div class="meta">${!c.grade ? `Too few games to grade (${c.gihGames.toLocaleString()})`
+        : `${metric} ${pct(c.gih)} · ${c.z >= 0 ? "+" : ""}${c.z.toFixed(1)} SD vs. set` + (c.gradeSource === "17lands" ? " · 17lands grade" : "")}</div>
       <div class="stats">
-        <div><span>Games (${metric.replace(" WR", "")})</span><b>${c.gihGames.toLocaleString()}</b></div>
-        <div><span>Improvement when drawn (IWD)</span><b>${pp(c.iwd)}</b></div>
-        <div><span>Opening hand WR</span><b>${pct(c.oh)}</b></div>
-        <div><span>Game played WR</span><b>${pct(c.gp)}</b></div>
-        ${c.alsa != null ? `<div><span>Avg. last seen at</span><b>${fix(c.alsa)}</b></div>` : ""}
-        ${c.ata != null ? `<div><span>Avg. taken at</span><b>${fix(c.ata)}</b></div>` : ""}
+        <div title="Games where the card was drawn"><span>Games</span><b>${c.gihGames.toLocaleString()}</b></div>
+        <div title="Win rate when drawn minus win rate when not drawn"><span>IWD</span><b>${pp(c.iwd)}</b></div>
+        <div title="Win rate when in the opening hand"><span>Opening hand</span><b>${pct(c.oh)}</b></div>
+        <div title="Win rate when played"><span>Game played</span><b>${pct(c.gp)}</b></div>
+        ${c.alsa != null ? `<div title="Average pick at which it was last seen"><span>Last seen (ALSA)</span><b>${fix(c.alsa)}</b></div>` : ""}
+        ${c.ata != null ? `<div title="Average pick at which it was taken"><span>Taken at (ATA)</span><b>${fix(c.ata)}</b></div>` : ""}
       </div>`;
   }, 120);
 
-  $("counter").textContent = `${idx + 1} / ${view.length}` + (pass > 1 ? ` · pass ${pass}` : "");
+  $("counter").textContent = `${idx + 1} of ${view.length}` + (pass > 1 ? ` · pass ${pass}` : "");
+  $("progress").firstElementChild.style.width = `${((idx + 1) / view.length) * 100}%`;
   // Preload next image
   const n = view[idx + 1];
   if (n) { const p = new Image(); p.src = imageSources(n)[0]; }
@@ -602,9 +616,10 @@ function updateScore() {
   const vals = Object.entries(results).filter(([k]) => names.has(k)).map(([, v]) => v);
   const ok = vals.filter(Boolean).length;
   const missed = vals.length - ok;
-  $("score").textContent = vals.length ? `${groupMode() ? "This group" : "Self-check"}: ${ok} got · ${missed} missed` : "";
+  $("score").textContent = vals.length ? `✓ ${ok} · ✗ ${missed}` : "";
+  $("score").title = groupMode() ? "Your self-check for this group" : "Your self-check";
   $("reviewMissed").hidden = missed === 0 && !reviewOnly;
-  $("reviewMissed").textContent = reviewOnly ? "Show all" : `Review missed (${missed})`;
+  $("reviewMissed").textContent = reviewOnly ? "Show all" : `Review ${missed} missed`;
 }
 
 $("card").addEventListener("click", flip);

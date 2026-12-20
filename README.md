@@ -1,4 +1,4 @@
-# Limited Grade Flash Cards (v8)
+# Limited Grade Flash Cards
 
 Flash cards for MTG Limited: the card image is on the front; tap or click it to flip and see the card's letter grade.
 
@@ -31,7 +31,7 @@ Requires Node 18 or newer. There are no other installs.
 - The pick-order stats (avg. last seen / avg. taken) aren't included. They would need 17lands' separate, larger draft-data file.
 
 ## Group study
-- In Filters, turn on "Study in groups" and set "Cards per group" (default 20).
+- In Filters, turn on "Study in groups" and set the group size (default 20 cards).
 - Next and Prev loop within the current group. Each time through is counted as a "pass", and with Shuffled order the cards are reordered on each pass.
 - The app only changes group when you press "Next group" / "Prev group" (or the ] and [ keys).
 - With Shuffled order, groups are mixed once in a fixed way, so each group keeps the same cards on later visits. Changing filters or the group size creates new groups.
