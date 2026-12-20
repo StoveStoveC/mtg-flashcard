@@ -21,6 +21,7 @@
     "Only a creature's own unconditional text counts. Abilities it grants to others, or only for a turn, or only under a condition, are ignored.",
     "Power and toughness are printed values plus +1/+1 counters it enters with. Conditional counters (Raid, \"if ...\") aren't added; Converge assumes two colors. Creatures with * in power or toughness are left out of combat.",
     "Keywords a creature has only on your turn (\"During your turn, this creature has first strike\") count in the attacking score; only on the opponent's turn, in the blocking score. Head-on ignores both. Other conditions (\"as long as you control a Goblin\", \"as long as it's untapped\") are ignored.",
+    "Grants to \"creatures you control\" apply to the creature itself when it fits (\"Artifact creatures you control get +1/+1\" on an artifact creature); \"other creatures you control\" don't. \"Attacking creatures you control\" grants count only in the attacking score.",
     "Removal is read from card text by pattern matching; the Removal tab shows how each card was read. Unrecognized wording isn't counted.",
     "Removal cost is the spell's mana value, or the ability's mana cost for abilities like \"{1}{W}, Discard this card\". X spells add the X needed.",
     "Hexproof and shroud stop targeted removal. Ward {N} adds N to the cost. Protection from a color stops targeted removal of that color.",
@@ -175,7 +176,7 @@
       }
     }
 
-    return {
+    const res = {
       name: card.name,
       front: card.front,
       cn: card.cn,
@@ -216,6 +217,54 @@
       turn: Object.keys(turn.your.kw).length || turn.your.p || turn.your.t || Object.keys(turn.opp.kw).length || turn.opp.p || turn.opp.t ? turn : null,
       oracle: card.faces.map((x) => x.oracle_text).join("\n—\n"),
     };
+    applySelfGrants(res, t, f.type_line);
+    return res;
+  }
+
+  // Grants to "creatures you control" include the creature itself; "other creatures you control" don't.
+  // It counts when the creature fits the description: "Artifact creatures you control get +1/+1" needs it to be an
+  // artifact, "Rhinos you control" a Rhino, "... with a +1/+1 counter on it" that it enters with counters.
+  // "Attacking creatures you control have double strike" applies only when it attacks (attacking score).
+  // Grants with conditions ("as long as", "if", "for each", "that ...this turn") are ignored.
+  const GRANT_KW = { flying: "flying", reach: "reach", "first strike": "firstStrike", "double strike": "doubleStrike", deathtouch: "deathtouch",
+    indestructible: "indestructible", menace: "menace", trample: "trample", hexproof: "hexproof", shroud: "shroud", vigilance: "vigilance", lifelink: "lifelink", haste: "haste", skulk: "skulk" };
+  function applySelfGrants(cr, t, typeLine) {
+    const types = lc(typeLine).replace(/[—-]/g, " ").split(/\s+/).filter(Boolean);
+    const isType = (w) => types.includes(w) || types.includes(w.replace(/s$/, "")) || types.includes(w.replace(/es$/, ""));
+    for (let sen of t.split(/\n|(?<=\.)\s+/)) {
+      sen = sen.trim().replace(/\.$/, "").replace(/^[a-z][a-z'’ ,!-]{1,40} — /, "");
+      const m = sen.match(/^(each )?(other )?(.+?) you control( with [^,]+?| that .+?)? (have|has|get|gets) (.+)$/);
+      if (!m || m[2] || /as long as|\bif\b|for each|until|this turn|\"/.test(sen)) continue;
+      let subj = m[3].split(/\s+/), attacking = false;
+      if (subj[0] === "attacking") { attacking = true; subj = subj.slice(1); }
+      if (subj.some((w) => /^tokens?$/.test(w))) continue;
+      const nouns = subj.filter((w) => !/^creatures?$/.test(w));
+      const hasCreatureWord = subj.some((w) => /^creatures?$/.test(w));
+      if (!hasCreatureWord && nouns.length !== 1) continue;
+      const fits = nouns.every((w) => (w.startsWith("non") ? !isType(w.slice(3).replace(/^-/, "")) : isType(w)));
+      if (!fits) continue;
+      if (m[4]) {
+        if (/^ with (?:a |one or more )?(?:\+1\/\+1 )?counters? on (?:it|them)$/.test(m[4])) { if (!cr.counters) continue; }
+        else continue;
+      }
+      const g = { kw: {}, p: 0, t: 0 };
+      const pt = m[6].match(/^([+-]\d+)\/([+-]\d+)/);
+      if (pt) { g.p = Number(pt[1]); g.t = Number(pt[2]); }
+      const kwPart = pt ? (m[6].match(/and ha(?:ve|s) (.+)$/) || [])[1] : m[6];
+      if (kwPart) for (const k of kwPart.split(/,\s*(?:and\s+)?|\s+and\s+/)) if (GRANT_KW[k.trim()]) g.kw[GRANT_KW[k.trim()]] = true;
+      const wm = m[6].match(/\bward (\{[^}]+\}(?:\{[^}]+\})*)/) || m[6].match(/\bward\s*[—-]\s*(.+)$/);
+      if (wm && !attacking && !cr.ward) cr.ward = /^\{/.test(wm[1]) ? { mana: manaValueOf(wm[1]), text: `Ward ${wm[1]}` } : { mana: 0, text: `Ward—${wm[1]}`, nonMana: true };
+      if (!g.p && !g.t && !Object.keys(g.kw).length) { if (wm && !attacking) cr.grants = (cr.grants || []).concat(sen); continue; }
+      if (attacking) {
+        cr.turn = cr.turn || { your: { kw: {}, p: 0, t: 0 }, opp: { kw: {}, p: 0, t: 0 } };
+        Object.assign(cr.turn.your.kw, g.kw); cr.turn.your.p += g.p; cr.turn.your.t += g.t;
+      } else {
+        Object.assign(cr.kw, g.kw);
+        if (cr.power != null) cr.power += g.p;
+        if (cr.toughness != null) cr.toughness += g.t;
+        cr.grants = (cr.grants || []).concat(sen);
+      }
+    }
   }
 
   // One-on-one damage exchange. Returns { aDies, bDies }.

@@ -195,3 +195,18 @@ test("ward and protection only from keyword lines; conditional counters not adde
   assert.equal(cr("E", { p: "0", t: "0", text: "Converge — This creature enters with a +1/+1 counter on it for each color of mana spent to cast it." }).power, 2);
   assert.equal(cr("F", { p: "2", t: "2", text: "This creature enters with two +1/+1 counters on it." }).power, 4);
 });
+
+test("grants to creatures you control include itself when it fits; 'other' excludes it", () => {
+  const lord = cr("Lord", { type: "Artifact Creature — Borg", p: "1", t: "1", text: "Artifact creatures you control get +1/+1." });
+  assert.deepEqual([lord.power, lord.toughness], [2, 2]);
+  const other = cr("Other Lord", { type: "Artifact Creature — Borg", p: "1", t: "1", text: "Other artifact creatures you control get +1/+1." });
+  assert.deepEqual([other.power, other.toughness], [1, 1]);
+  assert.equal(cr("Not Artifact", { type: "Creature — Gorgon", p: "2", t: "2", text: "Artifact creatures you control have vigilance." }).kw.vigilance, false);
+  assert.equal(cr("Warder", { p: "2", t: "2", text: "Creatures you control have ward {1}." }).ward.mana, 1);
+  assert.equal(cr("Other Warder", { p: "2", t: "2", text: "Other creatures you control have ward {1}." }).ward, null);
+  const ninja = cr("Ninja", { type: "Creature — Mutant Ninja Turtle", p: "2", t: "3", text: "Attacking creatures you control have double strike." });
+  assert.equal(ninja.kw.doubleStrike, false);
+  assert.equal(ninja.turn.your.kw.doubleStrike, true);
+  assert.equal(cr("Rhino lord", { type: "Creature — Boar", p: "2", t: "2", text: "Rhinos you control have menace." }).kw.menace, false);
+  assert.equal(cr("Cond", { p: "2", t: "2", text: "Creatures you control get +1/+0 and have trample as long as you gained life this turn." }).power, 2);
+});

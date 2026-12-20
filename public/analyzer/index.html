@@ -369,6 +369,7 @@ function kwList(cr) {
     for (const k of Object.keys(g.kw)) out.push(`${names[k] || k} (${label})`);
     if (g.p || g.t) out.push(`${g.p >= 0 ? "+" : ""}${g.p}/${g.t >= 0 ? "+" : ""}${g.t} (${label})`);
   }
+  for (const g of cr.grants || []) out.push(`From “${g}”`);
   if (cr.ward) out.push(cr.ward.text);
   if (cr.protFrom.length) out.push("Protection from " + cr.protFrom.join("/"));
   for (const b of cr.blockedByNot || []) out.push("Can't be blocked by " + b.text + (b.unknown ? " (not modeled)" : ""));
@@ -413,7 +414,9 @@ function renderDetail() {
   history.replaceState(null, "", `#set=${encodeURIComponent(state.set)}&card=${encodeURIComponent(cr.name)}`);
   const sameN = state.analysis.results.filter((o) => o.cr.cmc === cr.cmc).length;
   const rem = r.removal, cheapest = rem.cheapest, e = r.evasion;
-  const stats = cr.power == null ? `${cr.printed} (variable)` : `${cr.power}/${cr.toughness}` + (cr.counters ? ` (${cr.printed} + ${cr.counters} counter${cr.counters > 1 ? "s" : ""})` : "");
+  const anthem = (cr.grants || []).some((g) => /\bgets? [+-]\d/.test(g));
+  const stats = cr.power == null ? `${cr.printed} (variable)` : `${cr.power}/${cr.toughness}` +
+    (cr.counters || anthem ? ` (printed ${cr.printed}${cr.counters ? ` + ${cr.counters} counter${cr.counters > 1 ? "s" : ""}` : ""}${anthem ? " + its own anthem" : ""})` : "");
   const kws = kwList(cr);
 
   const tiles = [
