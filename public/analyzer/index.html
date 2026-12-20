@@ -373,8 +373,6 @@ function renderDetail() {
         <div class="panel">${scatter(r)}
           <div class="legend" style="margin-top:6px"><span><i style="background:var(--sel)"></i>${esc(cr.front)}</span><span><i style="background:var(--same)"></i>Same mana value</span><span><i style="background:var(--other)"></i>Other creatures</span></div>
         </div>
-        <h2>${esc(METRIC_LABEL[state.scatterMetric])} vs. 17lands GIH WR <span class="muted">uses the score picked above; click a dot to open it</span></h2>
-        <div class="panel">${gihChart(r)}</div>
       </div>
       <div>
         <h2>One-on-one outcomes <span class="muted">head-on, attacking into each possible blocker, and blocking each possible attacker</span></h2>
@@ -459,83 +457,6 @@ function scatter(sel) {
 }
 
 const SEG_LABEL = { noBlockA: "Can't be blocked by it", noBlockB: "Can't block it", win: "Kills it, survives", trade: "Trade", stall: "Bounce", lose: "Dies, it survives" };
-// Least-squares line y = a + b x, Pearson r. Returns null with fewer than 3 points or no x spread.
-function linearFit(pts) {
-  const n = pts.length;
-  if (n < 3) return null;
-  const mx = pts.reduce((s, p) => s + p.x, 0) / n, my = pts.reduce((s, p) => s + p.y, 0) / n;
-  let sxx = 0, syy = 0, sxy = 0;
-  for (const p of pts) { sxx += (p.x - mx) ** 2; syy += (p.y - my) ** 2; sxy += (p.x - mx) * (p.y - my); }
-  if (!sxx || !syy) return null;
-  const b = sxy / sxx;
-  return { a: my - b * mx, b, r: sxy / Math.sqrt(sxx * syy), n };
-}
-// Fit of GIH WR on the chosen score across all creatures with GIH data; residual = actual - predicted.
-const fitCache = new WeakMap(); // analysis -> { [metric]: fit }, cleared whenever the analysis is rebuilt
-function gihFit(k) {
-  let c = fitCache.get(state.analysis);
-  if (!c) fitCache.set(state.analysis, (c = {}));
-  return c[k] || (c[k] = gihFitRaw(k));
-}
-function gihFitRaw(k) {
-  const pts = state.analysis.results.filter((r) => r.gih != null && metricOf(r, k) != null).map((r) => ({ r, x: metricOf(r, k), y: r.gih }));
-  // Within-mana-value r: subtract each mana value group's mean from x and y, then correlate (pooled).
-  const groups = {};
-  for (const p of pts) (groups[p.r.cr.cmc] = groups[p.r.cr.cmc] || []).push(p);
-  const dm = [];
-  for (const L of Object.values(groups)) {
-    if (L.length < 2) continue;
-    const mx = L.reduce((t, p) => t + p.x, 0) / L.length, my = L.reduce((t, p) => t + p.y, 0) / L.length;
-    for (const p of L) dm.push({ x: p.x - mx, y: p.y - my });
-  }
-  const within = linearFit(dm);
-  return { pts, fit: linearFit(pts), withinR: within ? within.r : null };
-}
-const residualOf = (r, k, fit) => (fit && r.gih != null && metricOf(r, k) != null ? r.gih - (fit.a + fit.b * metricOf(r, k)) : null);
-const fmtPP = (x) => (x == null ? "–" : (x >= 0 ? "+" : "−") + Math.abs(x * 100).toFixed(1) + " pts");
-
-function gihChart(sel) {
-  if (!state.ratings) return `<p class="muted">Pick a 17lands format in the header to load win rates.</p>`;
-  const k = state.scatterMetric;
-  const { pts, fit, withinR } = gihFit(k);
-  if (pts.length < 3) return `<p class="muted">Not enough creatures with 200+ games in hand for this format.</p>`;
-  const W = 520, H = 300, m = { l: 44, r: 12, t: 10, b: 30 };
-  const ys = pts.map((p) => p.y);
-  const y0 = Math.floor(Math.min(...ys) * 100 - 1) / 100, y1 = Math.ceil(Math.max(...ys) * 100 + 1) / 100;
-  const x = (v) => m.l + ((v + 1) / 2) * (W - m.l - m.r);
-  const y = (v) => m.t + (1 - (v - y0) / (y1 - y0)) * (H - m.t - m.b);
-  let g = "";
-  const step = y1 - y0 > 0.12 ? 0.04 : 0.02;
-  for (let v = Math.ceil(y0 / step) * step; v <= y1 + 1e-9; v += step)
-    g += `<line class="axis" x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}"/><text x="${m.l - 6}" y="${y(v) + 4}" text-anchor="end">${(v * 100).toFixed(0)}%</text>`;
-  for (const v of [-1, -0.5, 0, 0.5, 1]) g += `<text x="${x(v)}" y="${H - 10}" text-anchor="middle">${fmtScore(v)}</text>`;
-  g += `<text x="${(m.l + W - m.r) / 2}" y="${H + 4}" text-anchor="middle">${esc(METRIC_LABEL[k])}</text>`;
-  // Fit line (reference line: dashed, secondary text color), clipped to the plotted y range
-  if (fit) {
-    const xs = pts.map((p) => p.x), xa = Math.min(...xs), xb = Math.max(...xs);
-    const clamp = (v) => Math.max(y0, Math.min(y1, v));
-    g += `<line x1="${x(xa)}" y1="${y(clamp(fit.a + fit.b * xa))}" x2="${x(xb)}" y2="${y(clamp(fit.a + fit.b * xb))}" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="6 4"/>`;
-    g += `<text x="${x(xa)}" y="${y(clamp(fit.a + fit.b * xa)) + 18}" text-anchor="start">Fit, r = ${fit.r.toFixed(2)}</text>`;
-  }
-  const order = [...pts].sort((a, b) => (a.r === sel) - (b.r === sel) || (a.r.cr.cmc === sel.cr.cmc) - (b.r.cr.cmc === sel.cr.cmc));
-  for (const p of order) {
-    const isSel = p.r === sel, same = p.r.cr.cmc === sel.cr.cmc;
-    const fill = isSel ? "var(--sel)" : same ? "var(--same)" : "var(--other)";
-    const res = residualOf(p.r, k, fit);
-    const tip = `${p.r.cr.front} · MV ${p.r.cr.cmc} · ${METRIC_LABEL[k].toLowerCase()} ${fmtScore(p.x)} · GIH ${pct(p.y, 1)} · ${fmtPP(res)} vs. fit`;
-    g += `<circle cx="${x(p.x).toFixed(1)}" cy="${y(p.y).toFixed(1)}" r="${isSel ? 7 : 4.5}" fill="${fill}" stroke="var(--panel)" stroke-width="2" data-tip="${esc(tip)}" data-card="${esc(p.r.cr.name)}" style="cursor:pointer"/>`;
-  }
-  const selPt = pts.find((p) => p.r === sel);
-  if (selPt) g += `<text x="${x(selPt.x) + 10}" y="${y(selPt.y) - 10}" style="fill:var(--text)">${esc(sel.cr.front)}</text>`;
-  const res = residualOf(sel, k, fit);
-  const note = sel.gih == null ? `${esc(sel.cr.front)} has fewer than 200 games in hand, so it isn't plotted.`
-    : `${esc(sel.cr.front)}: GIH WR ${pct(sel.gih, 1)}, ${fmtPP(res)} ${res >= 0 ? "above" : "below"} what the fit line predicts from its ${esc(METRIC_LABEL[k].toLowerCase())}.`;
-  return `<svg viewBox="0 0 ${W} ${H + 8}" role="img" aria-label="${esc(METRIC_LABEL[k])} against GIH win rate">${g}</svg>
-    <div class="legend" style="margin-top:6px"><span><i style="background:var(--sel)"></i>${esc(sel.cr.front)}</span><span><i style="background:var(--same)"></i>Same mana value</span><span><i style="background:var(--other)"></i>Other creatures</span><span>Dashed: straight-line fit</span></div>
-    <div class="small" style="margin-top:6px">${note}</div>
-    <div class="small muted" style="margin-top:4px">${fit ? `r = ${fit.r.toFixed(2)} across ${fit.n} creatures (${state.ratings.format}). r² = ${(fit.r ** 2).toFixed(2)}: the score accounts for about ${Math.round(fit.r ** 2 * 100)}% of the spread in win rate.${withinR != null ? ` Comparing only creatures of the same mana value: r = ${withinR.toFixed(2)}.` : ""}` : ""} Points far above the line win more than their combat stats suggest (abilities, card advantage, removal attached); points far below win less.</div>`;
-}
-
 function outcomeBars(r) {
   if (!r.combatOk) return `<p class="muted">Not computed (variable power/toughness).</p>`;
   const rows = [
@@ -653,7 +574,6 @@ const tableCols = [
   { key: "rem", label: "Cheapest removal", get: (r) => (r.removal.cheapest ? r.removal.cheapest.cost : 99), fmt: (v, r) => (r.removal.cheapest ? `${v} · ${esc(r.removal.cheapest.r.card)}` : "none") },
   { key: "exp", label: "Removal exposure", get: (r) => r.removal.exposureW, fmt: (v) => pct(v) },
   { key: "gih", label: "GIH WR", get: (r) => r.gih, fmt: (v) => pct(v, 1) },
-  { key: "gihRes", label: "GIH vs. fit", get: (r) => residualOf(r, state.scatterMetric, gihFit(state.scatterMetric).fit), fmt: (v) => fmtPP(v) },
 ];
 function renderTable() {
   const { key, dir } = state.tableSort;
@@ -663,8 +583,8 @@ function renderTable() {
     if (va == null && vb == null) return 0; if (va == null) return 1; if (vb == null) return -1;
     return (col.text ? String(va).localeCompare(String(vb)) : va - vb) * dir;
   });
-  const cols = tableCols.filter((c) => (c.key !== "gih" && c.key !== "gihRes") || state.ratings);
-  $("#tableView").innerHTML = `<p class="muted small">Uses the color and search filters from the Creatures tab. Click a column to sort, a row to open the creature. "Head-on at MV" is the head-on score against creatures of the same mana value only.${state.ratings ? ` "GIH vs. fit" is GIH WR minus what a straight-line fit of GIH WR on the ${esc(METRIC_LABEL[state.scatterMetric].toLowerCase())} predicts (change the score with the picker on the Creatures tab).` : ""}</p>
+  const cols = tableCols.filter((c) => c.key !== "gih" || state.ratings);
+  $("#tableView").innerHTML = `<p class="muted small">Uses the color and search filters from the Creatures tab. Click a column to sort, a row to open the creature. "Head-on at MV" is the head-on score against creatures of the same mana value only.</p>
     <div class="scroll"><table><thead><tr>${cols.map((c) => `<th data-key="${c.key}" class="${c.text ? "" : "n"}" ${c.key === key ? `aria-sort="${dir > 0 ? "ascending" : "descending"}"` : ""}>${c.label}</th>`).join("")}</tr></thead>
     <tbody>${rows.map((r) => `<tr class="click" data-card="${esc(r.cr.name)}">${cols.map((c) => { const v = c.get(r); return `<td class="${c.text ? "" : "n"}">${c.fmt ? c.fmt(v, r) : esc(v == null ? "–" : v)}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div>`;
 }
