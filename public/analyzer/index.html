@@ -12,7 +12,7 @@
     --sel: #e76624;      /* the selected card */
     --same: #338ced;     /* same mana value */
     --other: #5d636e;    /* every other creature (neutral, not a series hue) */
-    --win: #338ced; --trade: #84b9f3; --stall: #5d636e; --lose: #eb6263;
+    --win: #338ced; --trade: #84b9f3; --stall: #5d636e; --lose: #eb6263; --noBlock: #9887ef;
     --bar-ghost: #30353f;
   }
   * { box-sizing: border-box; }
@@ -141,7 +141,9 @@
       <div class="row">
         <label class="muted small" for="sortSel">Sort</label>
         <select id="sortSel" class="field small">
-          <option value="score">Combat score</option>
+          <option value="score">Head-on score</option>
+          <option value="attack">Attacking score</option>
+          <option value="block">Blocking score</option>
           <option value="diesCheaper">Dies to cheaper (fewest first)</option>
           <option value="killsPricier">Kills pricier (most first)</option>
           <option value="remCost">Cheapest removal (highest first)</option>
@@ -180,6 +182,7 @@ const state = {
   colors: new Set(), search: "", sort: store.get("sort", "score"),
   opts: store.get("opts", { includeSweepers: true, includePacify: true, includeSituational: true }),
   tableSort: { key: "score", dir: -1 },
+  scatterMetric: store.get("scatterMetric", "score"),
 };
 
 function setStatus(msg, err) { const s = $("#status"); s.textContent = msg || ""; s.className = err ? "error" : ""; }
@@ -268,6 +271,8 @@ async function selectSet(set, fmt) {
 // ------------------------------------------------------------ list
 const sorters = {
   score: (r) => (r.combatOk ? -r.all.score : 9),
+  attack: (r) => (r.attack && r.attack.score != null ? -r.attack.score : 9),
+  block: (r) => (r.block && r.block.score != null ? -r.block.score : 9),
   diesCheaper: (r) => (r.combatOk ? r.diesToCheaper.length / Math.max(1, r.cheaperPool) : 9),
   killsPricier: (r) => (r.combatOk ? -r.killsPricier.length / Math.max(1, r.pricierPool) : 9),
   remCost: (r) => -(r.removal.cheapest ? r.removal.cheapest.cost : 99),
@@ -278,6 +283,8 @@ const sorters = {
 };
 const sortValue = {
   score: (r) => (r.combatOk ? fmtScore(r.all.score) : "n/a"),
+  attack: (r) => (r.attack && r.attack.score != null ? fmtScore(r.attack.score) : r.attack && r.attack.unable ? "can't attack" : "n/a"),
+  block: (r) => (r.block && r.block.score != null ? fmtScore(r.block.score) : "n/a"),
   diesCheaper: (r) => (r.combatOk ? `${r.diesToCheaper.length}/${r.cheaperPool}` : "n/a"),
   killsPricier: (r) => (r.combatOk ? `${r.killsPricier.length}/${r.pricierPool}` : "n/a"),
   remCost: (r) => (r.removal.cheapest ? `${r.removal.cheapest.cost} mana` : "none"),
@@ -348,7 +355,9 @@ function renderDetail() {
           ${tile("Kills pricier creatures", r.combatOk ? `${r.killsPricier.length}` : "–", r.combatOk ? `of ${r.pricierPool} with higher MV (${pct(r.killsPricier.length / Math.max(1, r.pricierPool))})` : "")}
           ${tile("Cheapest removal it dies to", cheapest ? `${cheapest.cost} mana` : "none", cheapest ? `${esc(cheapest.r.card)}${cheapest.r.rarity !== "common" && rem.cheapestCommon ? ` · cheapest common: ${rem.cheapestCommon.cost} (${esc(rem.cheapestCommon.r.card)})` : ""}` : "no counted removal answers it")}
           ${tile("Removal that answers it", `${rem.hits.length} of ${rem.pool}`, `${pct(rem.exposureW)} weighted by how often each rarity is opened`)}
-          ${tile("Combat score", r.combatOk ? fmtScore(r.all.score) : "–", r.combatOk ? `kills ${pct(r.all.killPct)} of creatures, dies to ${pct(r.all.diePct)}` : "")}
+          ${tile("Head-on score", r.combatOk ? fmtScore(r.all.score) : "–", r.combatOk ? `kills ${pct(r.all.killPct)} of creatures, dies to ${pct(r.all.diePct)}` : "")}
+          ${tile("Attacking score", attackVal(r), r.attack && r.attack.n ? `${pct(r.attack.noBlock / r.attack.n)} can't block it; it gets past or survives ${pct(r.attack.safePct)} of blockers` : "")}
+          ${tile("Blocking score", r.block && r.block.n ? fmtScore(r.block.score) : "–", r.block && r.block.n ? `blocks and survives ${pct(r.block.safePct)} of attackers; can't block ${pct(r.block.noBlock / r.block.n)}` : "")}
           ${state.ratings ? tile(`17lands GIH WR (${esc(state.ratings.format)})`, gih == null ? "–" : pct(gih, 1), gih == null ? "not enough games" : `${ord(r.pct.gih.all)} percentile of creatures`) : ""}
         </div>
       </div>
@@ -359,15 +368,16 @@ function renderDetail() {
 
     <div class="grid2">
       <div>
-        <h2>Combat score vs. mana value <span class="muted">every creature in the set; click a dot to open it</span></h2>
+        <h2>${esc(METRIC_LABEL[state.scatterMetric])} vs. mana value <span class="muted">every creature in the set; click a dot to open it</span>
+          <select id="scatterMetric" class="field small" style="margin-left:8px" aria-label="Score to plot">${Object.entries(METRIC_LABEL).map(([k, l]) => `<option value="${k}" ${k === state.scatterMetric ? "selected" : ""}>${l}</option>`).join("")}</select></h2>
         <div class="panel">${scatter(r)}
           <div class="legend" style="margin-top:6px"><span><i style="background:var(--sel)"></i>${esc(cr.front)}</span><span><i style="background:var(--same)"></i>Same mana value</span><span><i style="background:var(--other)"></i>Other creatures</span></div>
         </div>
       </div>
       <div>
-        <h2>One-on-one outcomes <span class="muted">this creature against each other creature</span></h2>
+        <h2>One-on-one outcomes <span class="muted">head-on, attacking into each possible blocker, and blocking each possible attacker</span></h2>
         <div class="panel">${outcomeBars(r)}
-          <div class="legend" style="margin-top:8px"><span><i class="sq" style="background:var(--win)"></i>Kills it, survives</span><span><i class="sq" style="background:var(--trade)"></i>Trade</span><span><i class="sq" style="background:var(--stall)"></i>Bounce</span><span><i class="sq" style="background:var(--lose)"></i>Dies, it survives</span></div>
+          <div class="legend" style="margin-top:8px"><span><i class="sq" style="background:var(--win)"></i>Kills it, survives</span><span><i class="sq" style="background:var(--trade)"></i>Trade</span><span><i class="sq" style="background:var(--stall)"></i>Bounce</span><span><i class="sq" style="background:var(--lose)"></i>Dies, it survives</span><span><i class="sq" style="background:var(--noBlock)"></i>No block possible (attacking: gets past; blocking: can't block it)</span></div>
         </div>
         <h2>Removal ladder <span class="muted">removal effects in the set that answer it, by mana spent</span></h2>
         <div class="panel">${removalLadder(r)}
@@ -390,12 +400,17 @@ function renderDetail() {
   bindChartHover(el);
 }
 
+const attackVal = (r) => (!r.attack ? "–" : r.attack.unable ? "can't attack" : fmtScore(r.attack.score));
+const METRIC_LABEL = { score: "Head-on score", attack: "Attacking score", block: "Blocking score" };
+const metricOf = (r, k) => (k === "score" ? (r.combatOk ? r.all.score : null) : r[k] && r[k].score != null ? r[k].score : null);
 const outRank = (v) => ({ win: 0, trade: 1, stall: 2, lose: 3 }[v.outcome]);
 function tile(k, v, s) { return `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s || ""}</div></div>`; }
 
 function percentileRows(r) {
   const rows = [
-    ["Combat score", "score", r.combatOk ? fmtScore(r.all.score) : "–", false],
+    ["Head-on score", "score", r.combatOk ? fmtScore(r.all.score) : "–", false],
+    ["Attacking score", "attack", attackVal(r), false],
+    ["Blocking score", "block", r.block && r.block.n ? fmtScore(r.block.score) : "–", false],
     ["Kills (share of creatures)", "killPct", pct(r.all.killPct), false],
     ["Survives (share it doesn't die to)", "diePct", r.combatOk ? pct(1 - r.all.diePct) : "–", true],
     ["Power", "power", r.cr.power ?? "*", false],
@@ -416,7 +431,8 @@ function percentileRows(r) {
 // Scatter: x = mana value (jittered), y = combat score
 function scatter(sel) {
   const W = 520, H = 300, m = { l: 36, r: 12, t: 10, b: 30 };
-  const pts = state.analysis.results.filter((r) => r.combatOk);
+  const k = state.scatterMetric;
+  const pts = state.analysis.results.filter((r) => metricOf(r, k) != null);
   const maxMv = Math.min(10, Math.max(7, ...pts.map((r) => r.cr.cmc)));
   const x = (mv) => m.l + (Math.min(mv, maxMv) / maxMv) * (W - m.l - m.r);
   const y = (s) => m.t + ((1 - s) / 2) * (H - m.t - m.b);
@@ -430,36 +446,43 @@ function scatter(sel) {
   const order = [...pts].sort((a, b) => (a === sel) - (b === sel) || (a.cr.cmc === sel.cr.cmc) - (b.cr.cmc === sel.cr.cmc));
   for (const r of order) {
     const isSel = r === sel, same = r.cr.cmc === sel.cr.cmc;
-    const cx = x(r.cr.cmc) + (isSel ? 0 : jitter(r.cr.name)), cy = y(r.all.score);
+    const cx = x(r.cr.cmc) + (isSel ? 0 : jitter(r.cr.name)), cy = y(metricOf(r, k));
     const fill = isSel ? "var(--sel)" : same ? "var(--same)" : "var(--other)";
-    const tip = `${r.cr.front} · MV ${r.cr.cmc} · ${r.cr.power}/${r.cr.toughness} · score ${fmtScore(r.all.score)}`;
+    const tip = `${r.cr.front} · MV ${r.cr.cmc} · ${r.cr.power}/${r.cr.toughness} · ${METRIC_LABEL[k].toLowerCase()} ${fmtScore(metricOf(r, k))}`;
     g += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${isSel ? 7 : 4.5}" fill="${fill}" stroke="var(--panel)" stroke-width="2" data-tip="${esc(tip)}" data-card="${esc(r.cr.name)}" style="cursor:pointer"/>`;
   }
-  g += `<text x="${x(sel.cr.cmc) + 10}" y="${y(sel.all.score) - 10}" style="fill:var(--text)">${esc(sel.cr.front)}</text>`;
+  if (metricOf(sel, k) != null) g += `<text x="${x(sel.cr.cmc) + 10}" y="${y(metricOf(sel, k)) - 10}" style="fill:var(--text)">${esc(sel.cr.front)}</text>`;
   return `<svg viewBox="0 0 ${W} ${H + 8}" role="img" aria-label="Scatter of combat score by mana value">${g}</svg>
-    <div class="small muted">Combat score = share of creatures it kills minus share it dies to, one-on-one (from −100 to +100).</div>`;
+    <div class="small muted">${{ score: "Head-on: share of creatures it kills minus share it dies to, one-on-one.", attack: "Attacking: share of blockers that can't block it, plus share it kills when blocked, minus share that kill it.", block: "Blocking: share of attackers it kills when blocking, minus share that kill it, minus share it can't block." }[k]} Range −100 to +100.</div>`;
 }
 
+const SEG_LABEL = { noBlockA: "Can't be blocked by it", noBlockB: "Can't block it", win: "Kills it, survives", trade: "Trade", stall: "Bounce", lose: "Dies, it survives" };
 function outcomeBars(r) {
   if (!r.combatOk) return `<p class="muted">Not computed (variable power/toughness).</p>`;
-  const rows = [["All creatures", r.all], [`Mana value ${r.cr.cmc}`, r.same]];
-  const W = 520, rowH = 34, lab = 110, barW = W - lab - 10;
+  const rows = [
+    ["Head-on, all", r.all, null], [`Head-on, MV ${r.cr.cmc}`, r.same, null],
+    ["Attacking, all", r.attack, "noBlockA"], [`Attacking, MV ${r.cr.cmc}`, r.attackSame, "noBlockA"],
+    ["Blocking, all", r.block, "noBlockB"], [`Blocking, MV ${r.cr.cmc}`, r.blockSame, "noBlockB"],
+  ];
+  const W = 520, rowH = 30, lab = 120, barW = W - lab - 10;
   let g = "";
-  rows.forEach(([name, c], i) => {
-    const y0 = i * rowH + 6;
+  rows.forEach(([name, c, nb], i) => {
+    const y0 = i * rowH + 6 + (i >= 2 ? 8 : 0) + (i >= 4 ? 8 : 0);
     g += `<text x="0" y="${y0 + 15}" style="fill:var(--text)">${esc(name)}</text>`;
+    if (!c || c.unable) { g += `<text x="${lab}" y="${y0 + 15}">${c && c.unable ? "can't attack (defender)" : "n/a"}</text>`; return; }
     if (!c.n) { g += `<text x="${lab}" y="${y0 + 15}">no other creatures</text>`; return; }
     let x0 = lab;
-    for (const k of ["win", "trade", "stall", "lose"]) {
-      const w = (c[k] / c.n) * barW;
+    const keys = nb === "noBlockA" ? ["noBlock", "win", "trade", "stall", "lose"] : nb === "noBlockB" ? ["win", "trade", "stall", "lose", "noBlock"] : ["win", "trade", "stall", "lose"];
+    for (const k of keys) {
+      const w = ((c[k] || 0) / c.n) * barW;
       if (w <= 0) continue;
-      const label = { win: "Kills it, survives", trade: "Trade", stall: "Bounce", lose: "Dies, it survives" }[k];
+      const label = k === "noBlock" ? SEG_LABEL[nb] : SEG_LABEL[k];
       g += `<rect x="${x0.toFixed(1)}" y="${y0}" width="${Math.max(0, w - 2).toFixed(1)}" height="20" rx="3" fill="var(--${k})" data-tip="${esc(`${name}: ${label} ${c[k]} of ${c.n} (${pct(c[k] / c.n)})`)}"/>`;
       if (w > 34) g += `<text x="${(x0 + w / 2 - 1).toFixed(1)}" y="${y0 + 14}" text-anchor="middle" style="fill:#0e1013;font-weight:600">${Math.round((c[k] / c.n) * 100)}%</text>`;
       x0 += w;
     }
   });
-  return `<svg viewBox="0 0 ${W} ${rows.length * rowH + 6}" role="img" aria-label="Combat outcome shares">${g}</svg>`;
+  return `<svg viewBox="0 0 ${W} ${rows.length * rowH + 24}" role="img" aria-label="Combat outcome shares">${g}</svg>`;
 }
 
 function removalLadder(r) {
@@ -490,7 +513,7 @@ function removalLadder(r) {
       g += `<text x="${cx}" y="${yv(all) - 4}" text-anchor="middle" style="fill:var(--text)">${hit}/${all}</text>`;
     }
   }
-  g += `<text x="${(m.l + W - m.r) / 2}" y="${H + 8}" text-anchor="middle">Mana needed to answer it (X spells: base + X needed; ward included). Effects that miss sit at their base cost</text>`;
+  g += `<text x="${(m.l + W - m.r) / 2}" y="${H + 8}" text-anchor="middle">Mana to answer it (X and ward included); misses sit at base cost</text>`;
   return `<svg viewBox="0 0 ${W} ${H + 12}" role="img" aria-label="Removal by cost">${g}</svg>`;
 }
 // Column with 4px rounded top, square base
@@ -542,8 +565,10 @@ const tableCols = [
   { key: "pt", label: "P/T", get: (r) => (r.combatOk ? r.cr.power + r.cr.toughness / 100 : null), fmt: (_, r) => `${r.cr.power ?? "*"}/${r.cr.toughness ?? "*"}` },
   { key: "colors", label: "Color", get: (r) => r.cr.colors.join("") || "C", text: true },
   { key: "rarity", label: "Rarity", get: (r) => r.cr.rarity, text: true },
-  { key: "score", label: "Combat score", get: (r) => (r.combatOk ? r.all.score : null), fmt: (v) => fmtScore(v) },
-  { key: "sameScore", label: "Score at MV", get: (r) => (r.combatOk ? r.same.score : null), fmt: (v) => fmtScore(v) },
+  { key: "score", label: "Head-on", get: (r) => (r.combatOk ? r.all.score : null), fmt: (v) => fmtScore(v) },
+  { key: "attack", label: "Attacking", get: (r) => metricOf(r, "attack"), fmt: (v, r) => (r.attack && r.attack.unable ? "can't" : fmtScore(v)) },
+  { key: "block", label: "Blocking", get: (r) => metricOf(r, "block"), fmt: (v) => fmtScore(v) },
+  { key: "sameScore", label: "Head-on at MV", get: (r) => (r.combatOk ? r.same.score : null), fmt: (v) => fmtScore(v) },
   { key: "dc", label: "Dies to cheaper", get: (r) => (r.combatOk ? r.diesToCheaper.length : null), fmt: (v, r) => (v == null ? "–" : `${v}/${r.cheaperPool}`) },
   { key: "kp", label: "Kills pricier", get: (r) => (r.combatOk ? r.killsPricier.length : null), fmt: (v, r) => (v == null ? "–" : `${v}/${r.pricierPool}`) },
   { key: "rem", label: "Cheapest removal", get: (r) => (r.removal.cheapest ? r.removal.cheapest.cost : 99), fmt: (v, r) => (r.removal.cheapest ? `${v} · ${esc(r.removal.cheapest.r.card)}` : "none") },
@@ -559,7 +584,7 @@ function renderTable() {
     return (col.text ? String(va).localeCompare(String(vb)) : va - vb) * dir;
   });
   const cols = tableCols.filter((c) => c.key !== "gih" || state.ratings);
-  $("#tableView").innerHTML = `<p class="muted small">Uses the color and search filters from the Creatures tab. Click a column to sort, a row to open the creature. "Score at MV" is the combat score against creatures of the same mana value only.</p>
+  $("#tableView").innerHTML = `<p class="muted small">Uses the color and search filters from the Creatures tab. Click a column to sort, a row to open the creature. "Head-on at MV" is the head-on score against creatures of the same mana value only.</p>
     <div class="scroll"><table><thead><tr>${cols.map((c) => `<th data-key="${c.key}" class="${c.text ? "" : "n"}" ${c.key === key ? `aria-sort="${dir > 0 ? "ascending" : "descending"}"` : ""}>${c.label}</th>`).join("")}</tr></thead>
     <tbody>${rows.map((r) => `<tr class="click" data-card="${esc(r.cr.name)}">${cols.map((c) => { const v = c.get(r); return `<td class="${c.text ? "" : "n"}">${c.fmt ? c.fmt(v, r) : esc(v == null ? "–" : v)}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div>`;
 }
@@ -597,7 +622,9 @@ function renderMethod() {
     <ul class="assume">
       <li><b>Dies to cheaper creatures</b>: other creatures in the set with lower mana value whose one-on-one combat damage kills this creature (whether or not they also die).</li>
       <li><b>Kills pricier creatures</b>: other creatures with higher mana value that this creature kills one-on-one (whether or not it also dies). This is the app's reading of "trades up".</li>
-      <li><b>Combat score</b>: (creatures it kills − creatures that kill it) ÷ creatures compared. +100 kills everything and dies to nothing; −100 the reverse.</li>
+      <li><b>Head-on score</b>: (creatures it kills − creatures that kill it) ÷ creatures compared, ignoring evasion. +100 kills everything and dies to nothing; −100 the reverse.</li>
+      <li><b>Attacking score</b>: this creature attacks into each other creature. (blockers that can't legally block it + blockers it kills − blockers that kill it) ÷ creatures compared. Flying, skulk, "can't be blocked" and "can't be blocked by …" count; menace does not (it assumes the defender has a second creature).</li>
+      <li><b>Blocking score</b>: each other creature attacks into this one. (attackers it kills − attackers that kill it − attackers it can't legally block) ÷ creatures compared. Defenders are left out because they never attack. A creature that can't block scores −100.</li>
       <li><b>Cheapest removal it dies to</b>: the lowest-cost counted removal effect in the set that removes it, after restrictions, toughness, hexproof, ward and indestructible.</li>
       <li><b>Removal exposure</b>: share of the set's counted removal effects that answer it, weighted by rarity (common 10, uncommon 3, rare 0.7, mythic 0.15 per card). These weights are an approximation of how often each rarity is opened, not official collation numbers.</li>
       <li><b>Percentile</b>: share of creatures this one is better than (ties count half), among all creatures with that number, and among creatures with the same mana value.</li>
@@ -654,6 +681,11 @@ document.addEventListener("click", (e) => {
   const th = e.target.closest("#tableView th[data-key]");
   if (th) { const k = th.dataset.key; state.tableSort = { key: k, dir: state.tableSort.key === k ? -state.tableSort.dir : (tableCols.find((c) => c.key === k).text ? 1 : -1) }; return renderTable(); }
   const row = e.target.closest("[data-card]"); if (row) return openCard(row.dataset.card);
+});
+$("#detail").addEventListener("change", (e) => {
+  if (e.target.id !== "scatterMetric") return;
+  state.scatterMetric = e.target.value; store.set("scatterMetric", state.scatterMetric);
+  const y = window.scrollY; renderDetail(); window.scrollTo(0, y);
 });
 $("#search").addEventListener("input", (e) => { state.search = e.target.value; renderList(); if (!$("#tableView").hidden) renderTable(); });
 $("#sortSel").addEventListener("change", (e) => { state.sort = e.target.value; store.set("sort", state.sort); renderList(); });

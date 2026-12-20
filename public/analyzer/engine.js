@@ -17,7 +17,8 @@
 
   const ASSUMPTIONS = [
     "Combat is one creature against one creature, with no pump spells, auras, equipment, or other cards on the battlefield.",
-    "Combat keywords modeled: first strike, double strike, deathtouch, indestructible. Evasion (flying, reach, menace, skulk, \"can't be blocked\", \"can't be blocked by ...\" on the creature itself) only changes the Evasion section (which creatures can block it), not combat results. Abilities that grant evasion to other creatures, or only for a turn, or only under a condition, are ignored.",
+    "Head-on numbers (combat score, dies to cheaper, kills pricier) ignore who is attacking. The attacking and blocking scores add evasion: a creature that can't legally block or be blocked counts as getting past or failing to block. Menace is ignored in those two scores (it assumes a second blocker exists).",
+    "Combat keywords modeled: first strike, double strike, deathtouch, indestructible. Evasion (flying, reach, skulk, \"can't be blocked\", \"can't be blocked by ...\", \"can't block\", defender) is read only from the creature's own text. It changes the attacking/blocking scores and the Evasion section, not the head-on numbers. Abilities that grant evasion to other creatures, or only for a turn, or only under a condition, are ignored.",
     "Power and toughness are printed values plus '+1/+1 counters it enters with'. Conditional bonuses (\"gets +1/+1 as long as...\") are ignored. Creatures with * in power or toughness are excluded from combat numbers.",
     "Removal is read from oracle text with pattern matching. Each removal effect's 'Parsed as' line shows what the parser understood. Unrecognized wording is not counted.",
     "Removal cost is the spell's mana value. For an activated ability (\"{1}{W}, Discard this card: ...\") it is the ability's mana cost. For X spells it is mana value + the X needed.",
@@ -210,11 +211,12 @@
   }
 
   // Can `blocker` legally block `attacker` by itself? (menace needs two blockers -> false)
-  function canBlock(blocker, attacker) {
+  // opts.ignoreMenace: treat menace as blockable (the attack/block scores assume the defender can find a second blocker).
+  function canBlock(blocker, attacker, opts = {}) {
     if (blocker.kw.cantBlock) return false;
     const A = attacker.kw;
     if (A.unblockable || A.shadow || A.horsemanship) return false;
-    if (A.menace) return false;
+    if (A.menace && !opts.ignoreMenace) return false;
     if (A.flying && !(blocker.kw.flying || blocker.kw.reach)) return false;
     if (A.skulk && blocker.power != null && attacker.power != null && blocker.power > attacker.power) return false;
     for (const r of attacker.blockedByNot || []) {
@@ -573,6 +575,28 @@
   // Booster frequency weights (approximate, for "how often you'll face it"). Inferred, not official.
   const RARITY_WEIGHT = { common: 10, uncommon: 3, rare: 0.7, mythic: 0.15, special: 0.1, bonus: 0.1 };
 
+  // Attacking: each other creature is a potential blocker. "noBlock" = it can't legally block this creature (gets past).
+  // Blocking: each other creature (except defenders) is a potential attacker. "noBlock" = this creature can't legally block it.
+  // Menace is ignored here (assumes the defender has a second blocker); it still shows in the Evasion section.
+  // score = (noBlock + kills - dies) / n for attacking, (kills - dies - noBlock) / n for blocking; both run -1..+1.
+  function roleScores(cr, vs, role) {
+    if (cr.power == null || cr.toughness == null) return null;
+    if (role === "attack" && cr.kw.defender) return { n: 0, unable: "defender" };
+    const list = role === "attack" ? vs : vs.filter((v) => !v.other.kw.defender);
+    const c = { n: list.length, noBlock: 0, win: 0, trade: 0, stall: 0, lose: 0, kills: 0, dies: 0 };
+    for (const v of list) {
+      const legal = role === "attack" ? v.blockedByScore : v.canBlockItScore;
+      if (!legal) { c.noBlock++; continue; }
+      c[v.outcome]++; if (v.kills) c.kills++; if (v.dies) c.dies++;
+    }
+    if (!c.n) return c;
+    c.score = role === "attack" ? (c.noBlock + c.kills - c.dies) / c.n : (c.kills - c.dies - c.noBlock) / c.n;
+    // attack: share of blockers that can't stop it profitably (can't block, or block and don't kill it)
+    // block: share of attackers it can block and survive
+    c.safePct = role === "attack" ? (c.noBlock + c.win + c.stall) / c.n : (c.win + c.stall) / c.n;
+    return c;
+  }
+
   function analyzeSet(prep, opts = {}) {
     const includeSweepers = opts.includeSweepers !== false;
     const includePacify = opts.includePacify !== false;
@@ -590,7 +614,8 @@
         const f = fight(cr, other);
         if (!f) continue;
         const outcome = f.aDies && f.bDies ? "trade" : f.bDies ? "win" : f.aDies ? "lose" : "stall";
-        vs.push({ other, outcome, kills: f.bDies, dies: f.aDies, blockedBy: canBlock(other, cr), canBlockIt: canBlock(cr, other) });
+        vs.push({ other, outcome, kills: f.bDies, dies: f.aDies, blockedBy: canBlock(other, cr), canBlockIt: canBlock(cr, other),
+          blockedByScore: canBlock(other, cr, { ignoreMenace: true }), canBlockItScore: canBlock(cr, other, { ignoreMenace: true }) });
       }
       const summarize = (list) => {
         const n = list.length;
@@ -626,7 +651,8 @@
       const cheapestCommon = commonHits[0] || null;
 
       return {
-        cr, combatOk, vs, all, same, diesToCheaper, killsPricier, cheaperPool, pricierPool,
+        cr, combatOk, vs, all, same, attack: roleScores(cr, vs, "attack"), block: roleScores(cr, vs, "block"),
+        attackSame: roleScores(cr, vs.filter((v) => v.other.cmc === cr.cmc), "attack"), blockSame: roleScores(cr, vs.filter((v) => v.other.cmc === cr.cmc), "block"), diesToCheaper, killsPricier, cheaperPool, pricierPool,
         evasion: { blockers: blockers.length, pool: vs.length, goodBlocks, badBlocks },
         removal: { hits: remHits, cheapest, cheapestCommon, exposure, exposureW, pool: counted.length },
       };
@@ -635,6 +661,8 @@
     // Percentiles (within all creatures and within same mana value)
     const metrics = {
       score: (r) => (r.combatOk ? r.all.score : null),
+      attack: (r) => (r.attack ? r.attack.score : null),
+      block: (r) => (r.block ? r.block.score : null),
       killPct: (r) => (r.combatOk ? r.all.killPct : null),
       diePct: (r) => (r.combatOk ? r.all.diePct : null),
       exposure: (r) => r.removal.exposureW,

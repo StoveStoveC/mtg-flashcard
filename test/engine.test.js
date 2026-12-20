@@ -121,3 +121,23 @@ test("shroud blocks targeted removal", () => {
   const shrouded = cr("Shrouded", { cost: "{2}", p: "2", t: "2", text: "Shroud", keywords: ["Shroud"] });
   assert.equal(E.removalVs(kill, shrouded).kills, false);
 });
+
+test("attacking/blocking scores use evasion; head-on does not", () => {
+  const cards = [
+    card("Bird", { cost: "{1}{W}", p: "2", t: "2", text: "Flying", keywords: ["Flying"] }),
+    card("Bear", { cost: "{1}{G}", p: "2", t: "2" }),
+    card("Wall", { cost: "{1}{W}", type: "Creature — Wall", p: "0", t: "4", text: "Defender", keywords: ["Defender"] }),
+  ];
+  const a = E.analyzeSet(E.prepareSet(cards));
+  const bird = a.results.find((r) => r.cr.name === "Bird");
+  const bear = a.results.find((r) => r.cr.name === "Bear");
+  const wall = a.results.find((r) => r.cr.name === "Wall");
+  assert.equal(bird.all.score, bear.all.score); // head-on identical
+  assert.equal(bird.attack.noBlock, 2);          // neither Bear nor Wall can block a flyer
+  assert.equal(bird.attack.score, 1);
+  assert.equal(bear.attack.noBlock, 0);
+  assert.equal(wall.attack.unable, "defender");
+  assert.equal(bear.block.n, 1);                 // the Wall never attacks, so it's left out
+  assert.equal(bear.block.noBlock, 1);           // Bear can't block the Bird
+  assert.equal(bear.block.score, -1);
+});
