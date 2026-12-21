@@ -3,7 +3,7 @@
 (function () {
   var FEEDBACK_URL = "";
   // GOATCOUNTER_CODE: the name chosen at goatcounter.com signup (the "x" in x.goatcounter.com). Empty = no counting.
-  var GOATCOUNTER_CODE = "";
+  var GOATCOUNTER_CODE = "stovestovec";
   var page = document.body.dataset.page; // "cards" or "analyzer"
   var root = page === "analyzer" ? "../" : "./";
   var css = document.createElement("style");
