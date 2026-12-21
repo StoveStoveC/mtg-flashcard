@@ -173,6 +173,7 @@
     Card images: <a href="https://scryfall.com">Scryfall</a>, shown uncropped with artist credit and copyright line.</p>
   <p>This site is unofficial Fan Content permitted under the <a href="https://company.wizards.com/en/legal/fancontentpolicy">Fan Content Policy</a>. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC. Not affiliated with 17lands or Scryfall.</p>
   <p><b>Beta.</b> Limited Insights is a free fan project, made for fun and still in development. The numbers come from public data and simplified models, so they can be wrong or change without notice. Use them as a learning aid, not an authority.</p>
+  <p data-analytics hidden>Visits are counted anonymously with <a href="https://www.goatcounter.com">GoatCounter</a>: no cookies, no personal data.</p>
   <p data-feedback hidden>Found a wrong number or have an idea? <a href="#" target="_blank" rel="noopener">Send feedback</a>.</p>
 </footer>
 
@@ -341,6 +342,7 @@ async function loadSet() {
   status(prebuilt ? `Loading ${set}…` : `Loading ${set}… The first load of a set downloads 17lands' game file and can take a minute or two.`);
   $("stage").hidden = true; $("nav").hidden = true; $("subbar").hidden = true; $("progress").hidden = true; $("groupNav").hidden = true;
   try {
+    if (window.siteEvent) siteEvent(`flash cards: ${set} ${format}`);
     const resp = await fetchRatings(set, format);
     const data = Array.isArray(resp) ? resp : resp.cards;
     if (!Array.isArray(data) || !data.length) throw new Error(`No 17lands data for ${set} / ${format}.`);

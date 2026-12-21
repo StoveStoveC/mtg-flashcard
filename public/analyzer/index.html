@@ -214,6 +214,7 @@
   Card data and images: <a href="https://scryfall.com">Scryfall</a>. Card images are shown uncropped, with the artist credit and copyright line as printed.</p>
   <p>This site is unofficial Fan Content permitted under the <a href="https://company.wizards.com/en/legal/fancontentpolicy">Fan Content Policy</a>. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC. Not affiliated with 17lands or Scryfall.</p>
   <p><b>Beta.</b> Limited Insights is a free fan project, made for fun and still in development. The numbers come from public data and simplified models, so they can be wrong or change without notice. Use them as a learning aid, not an authority.</p>
+  <p data-analytics hidden>Visits are counted anonymously with <a href="https://www.goatcounter.com">GoatCounter</a>: no cookies, no personal data.</p>
   <p data-feedback hidden>Found a wrong number or have an idea? <a href="#" target="_blank" rel="noopener">Send feedback</a>.</p>
 </footer>
 <div class="tip" id="tip" hidden></div>
@@ -326,6 +327,7 @@ async function selectSet(set, fmt) {
   state.set = set;
   state.chartMv = { trade: "all", removal: "all" };
   store.set("set", set);
+  if (window.siteEvent) siteEvent(`analyzer: ${set}`);
   setStatus(`Loading ${set}…`);
   try {
     const [cards, ratings] = await Promise.all([loadCards(set), loadRatings(set, fmt)]);
@@ -579,6 +581,7 @@ $("#detail").addEventListener("submit", (e) => {
     kw: f.getAll("kw"), ward: Math.max(0, Math.round(Number(f.get("ward")) || 0)), prot: f.getAll("prot") };
   if (base.power != null && E.sameEdit(ed, E.editOf(base))) state.edits.delete(base.name); else state.edits.set(base.name, ed);
   state.editOpen = true;
+  if (window.siteEvent) siteEvent("analyzer: what-if edit");
   rerunKeeping(base.name);
 });
 $("#detail").addEventListener("click", (e) => {

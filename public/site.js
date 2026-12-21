@@ -2,6 +2,8 @@
 // FEEDBACK_URL: paste the Google Form's share link here. While it is empty, the Feedback link is hidden.
 (function () {
   var FEEDBACK_URL = "";
+  // GOATCOUNTER_CODE: the name chosen at goatcounter.com signup (the "x" in x.goatcounter.com). Empty = no counting.
+  var GOATCOUNTER_CODE = "";
   var page = document.body.dataset.page; // "cards" or "analyzer"
   var root = page === "analyzer" ? "../" : "./";
   var css = document.createElement("style");
@@ -28,6 +30,23 @@
     "</div><span class=\"sp\"></span>" +
     (FEEDBACK_URL ? '<a class="fb" href="' + FEEDBACK_URL + '" target="_blank" rel="noopener">Send feedback</a>' : "");
   document.body.insertBefore(nav, document.body.firstChild);
+  // Cookie-free visit counting (GoatCounter). window.siteEvent("name") records an event; it does nothing while counting is off.
+  var queue = [];
+  window.siteEvent = function (name) {
+    if (!GOATCOUNTER_CODE) return;
+    if (window.goatcounter && window.goatcounter.count) window.goatcounter.count({ path: name, title: name, event: true });
+    else queue.push(name);
+  };
+  if (GOATCOUNTER_CODE) {
+    var gc = document.createElement("script");
+    gc.async = true; gc.src = "https://gc.zgo.at/count.js";
+    gc.dataset.goatcounter = "https://" + GOATCOUNTER_CODE + ".goatcounter.com/count";
+    gc.onload = function () { var q = queue; queue = []; q.forEach(window.siteEvent); };
+    document.head.appendChild(gc);
+    document.addEventListener("DOMContentLoaded", function () {
+      document.querySelectorAll("[data-analytics]").forEach(function (el) { el.hidden = false; });
+    });
+  }
   if (FEEDBACK_URL) document.addEventListener("DOMContentLoaded", function () {
     document.querySelectorAll("[data-feedback]").forEach(function (el) { el.hidden = false; el.querySelector("a").href = FEEDBACK_URL; });
   });
