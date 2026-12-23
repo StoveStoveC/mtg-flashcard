@@ -43,19 +43,20 @@
   .credits a { color: inherit; }
 
   /* Creature view */
-  #creatureView { display: grid; grid-template-columns: 280px 1fr; min-height: calc(100dvh - 120px); }
-  #listPane { border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0;
+  .mdview { display: grid; grid-template-columns: 280px 1fr; min-height: calc(100dvh - 120px); }
+  .mdview[hidden] { display: none; }
+  .listPane { border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0;
     position: sticky; top: 52px; height: calc(100dvh - 52px); align-self: start; }
-  @media (max-width: 860px) { #creatureView { grid-template-columns: 1fr; } #listPane { position: static; height: 36vh; border-right: none; border-bottom: 1px solid var(--line); } }
-  #listControls { padding: 10px; display: grid; gap: 8px; border-bottom: 1px solid var(--line); }
-  #listControls .row { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
+  @media (max-width: 860px) { .mdview { grid-template-columns: 1fr; } .listPane { position: static; height: 36vh; border-right: none; border-bottom: 1px solid var(--line); } }
+  .listControls { padding: 10px; display: grid; gap: 8px; border-bottom: 1px solid var(--line); }
+  .listControls .row { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
   .chip { position: relative; }
   .chip input { position: absolute; opacity: 0; pointer-events: none; }
   .chip span { display: inline-block; min-width: 28px; text-align: center; padding: 2px 8px; border-radius: 999px;
     border: 1px solid var(--line); background: #262a32; cursor: pointer; user-select: none; font-size: 12px; }
   .chip input:checked + span { background: var(--accent); border-color: var(--accent); color: #fff; }
   .chip input:focus-visible + span { outline: 2px solid #fff; }
-  #list { overflow-y: auto; flex: 1; min-height: 0; }
+  .list { overflow-y: auto; flex: 1; min-height: 0; }
   .item { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; padding: 7px 12px; border-bottom: 1px solid #1f2228; cursor: pointer; }
   .item:hover { background: var(--panel2); }
   .item[aria-current="true"] { background: #243046; box-shadow: inset 3px 0 0 var(--accent); }
@@ -63,8 +64,9 @@
   .item .val { font-variant-numeric: tabular-nums; text-align: right; font-weight: 600; }
   .item .sub { grid-column: 1 / -1; color: var(--faint); font-size: 12px; }
 
-  #detail { padding: 18px 20px; min-width: 0; max-width: 1400px; }
-  @media (max-width: 640px) { #detail { padding: 14px 12px; } }
+  .detail { padding: 18px 20px; min-width: 0; max-width: 1400px; }
+  @media (max-width: 640px) { .detail { padding: 14px 12px; } }
+  .item.off .nm { color: var(--faint); }
   .hero { display: grid; grid-template-columns: 200px 1fr; grid-template-areas: "img head" "img tiles"; grid-template-rows: auto 1fr; gap: 0 20px; align-items: start; }
   .hero .himg { grid-area: img; } .hero .hhead { grid-area: head; } .hero .htiles { grid-area: tiles; }
   @media (max-width: 640px) { .hero { grid-template-columns: 100px 1fr; grid-template-areas: "img head" "tiles tiles"; gap: 12px; } .tiles { grid-template-columns: 1fr 1fr; } }
@@ -175,14 +177,15 @@
 <div class="tabs" role="tablist">
   <button class="tab" role="tab" data-view="creatureView" aria-selected="true">Creature</button>
   <button class="tab" role="tab" data-view="tableView">All creatures</button>
-  <button class="tab" role="tab" data-view="removalView">Removal</button>
+  <button class="tab" role="tab" data-view="remView">Removal spell</button>
+  <button class="tab" role="tab" data-view="removalView">All removal</button>
   <button class="tab" role="tab" data-view="methodView">How it works</button>
 </div>
 <div id="status"></div>
 
-<section id="creatureView" class="view">
-  <div id="listPane">
-    <div id="listControls">
+<section id="creatureView" class="view mdview">
+  <div id="listPane" class="listPane">
+    <div id="listControls" class="listControls">
       <input id="search" class="field" type="search" placeholder="Search creatures…" aria-label="Search creatures">
       <div class="row" id="colorChips"></div>
       <div class="row">
@@ -201,9 +204,31 @@
         </select>
       </div>
     </div>
-    <div id="list" role="listbox" aria-label="Creatures"></div>
+    <div id="list" class="list" role="listbox" aria-label="Creatures"></div>
   </div>
-  <div id="detail"></div>
+  <div id="detail" class="detail"></div>
+</section>
+
+<section id="remView" class="view mdview" hidden>
+  <div class="listPane">
+    <div class="listControls">
+      <input id="remSearch" class="field" type="search" placeholder="Search removal…" aria-label="Search removal">
+      <div class="row" id="remColorChips"></div>
+      <div class="row">
+        <label class="hlabel" for="remSortSel">Sort</label>
+        <select id="remSortSel" class="field small" style="flex:1">
+          <option value="kills">Most creatures killed</option>
+          <option value="weighted">Most killed, weighted by rarity</option>
+          <option value="up">Most pricier creatures killed</option>
+          <option value="cost">Cheapest</option>
+          <option value="name">Name</option>
+        </select>
+      </div>
+      <label class="hlabel"><input type="checkbox" id="remShowUncounted"> Show removal that isn't counted (fight, bounce, …)</label>
+    </div>
+    <div id="remList" class="list" role="listbox" aria-label="Removal"></div>
+  </div>
+  <div id="remDetail" class="detail"></div>
 </section>
 
 <section id="tableView" class="view wrap" hidden></section>
@@ -239,6 +264,7 @@ const state = {
   tableSort: { key: "score", dir: -1 },
   scatterMetric: store.get("scatterMetric", "score"),
   chartMv: { trade: "all", removal: "all" },
+  remSel: null, remSearch: "", remColors: new Set(), remSort: store.get("remSort", "kills"), remShowUncounted: false,
   edits: new Map(), // creature name -> what-if edit (see E.applyEdit); per set, kept until reset or reload
   editOpen: false,
 };
@@ -318,6 +344,7 @@ function analyze() {
   // 17lands GIH WR percentile within creatures, if loaded
   const rs = state.analysis.results;
   for (const r of rs) r.gih = gihOf(r.cr);
+  computeRemovalStats();
   for (const r of rs) {
     r.pct.gih = { all: E.percentile(rs.map((o) => o.gih), r.gih), same: E.percentile(rs.filter((o) => o.cr.cmc === r.cr.cmc).map((o) => o.gih), r.gih) };
   }
@@ -338,7 +365,10 @@ async function selectSet(set, fmt) {
     const hp = new URLSearchParams(location.hash.slice(1));
     const fromHash = hp.get("card"), hashEdit = decodeEdit(hp.get("edit"));
     if (fromHash && hashEdit && state.prep.creatures.some((c) => c.name === fromHash)) { state.edits.set(fromHash, hashEdit); state.editOpen = true; }
+    const hashRem = hp.get("rem");
+    state.remSel = hashRem != null && /^\d+$/.test(hashRem) ? Number(hashRem) : null;
     analyze();
+    if (hashRem != null) selectTab("remView");
     const res = state.analysis.results;
     state.selected = res.find((r) => r.cr.name === fromHash) || res.find((r) => r.cr.name === store.get("card_" + set)) ||
       [...res].filter((r) => r.combatOk).sort((a, b) => a.cr.cn - b.cr.cn)[0] || res[0] || null;
@@ -423,8 +453,8 @@ function kwList(cr) {
 // shows at its CSS size on every screen instead of shrinking with a fixed viewBox.
 let CW = 520, FW = 900;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-function measureCharts() {
-  const dw = $("#detail").clientWidth - (window.innerWidth <= 640 ? 24 : 40);
+function measureCharts(el = $("#detail")) {
+  const dw = el.clientWidth - (window.innerWidth <= 640 ? 24 : 40);
   if (dw <= 0) return;
   CW = clamp(Math.floor((window.innerWidth > 1100 ? (dw - 16) / 2 : dw) - 26), 280, 760);
   FW = clamp(Math.floor(dw - 26), 280, 1300);
@@ -435,7 +465,6 @@ const howto = (text) => `<details class="howto"><summary>How to read this</summa
 const nOf = (n, d) => `${n}<small>/${d}</small>`;
 
 function rankTile(label, value, p, tip) {
-  const cr = state.selected.cr;
   const dot = (x, cls) => (x == null ? "" : `<span class="dot ${cls}" style="left:${(x * 100).toFixed(1)}%"></span>`);
   const has = p && p.all != null;
   return `<div class="tile" data-tip="${esc(tip)}"><div class="k">${label}</div><div class="v">${value}</div>
@@ -454,7 +483,7 @@ function renderDetail() {
   el.dataset.w = String(el.clientWidth);
   const cr = r.cr;
   store.set("card_" + state.set, cr.name);
-  history.replaceState(null, "", `#set=${encodeURIComponent(state.set)}&card=${encodeURIComponent(cr.name)}` + (cr.edited ? `&edit=${encodeEdit(cr.edited)}` : ""));
+  if (!$("#creatureView").hidden) history.replaceState(null, "", `#set=${encodeURIComponent(state.set)}&card=${encodeURIComponent(cr.name)}` + (cr.edited ? `&edit=${encodeEdit(cr.edited)}` : ""));
   const sameN = state.analysis.results.filter((o) => o.cr.cmc === cr.cmc).length;
   const rem = r.removal, cheapest = rem.cheapest, e = r.evasion;
   const anthem = (cr.grants || []).some((g) => /\bgets? [+-]\d/.test(g));
@@ -855,7 +884,7 @@ function matchList(title, list, showOutcome, open) {
 function removalHitsTable(r) {
   if (!r.removal.hits.length) return `<p class="muted">None.</p>`;
   return `<table><thead><tr><th class="n">Cost</th><th>Card</th><th>Rarity</th><th>Parsed as</th></tr></thead><tbody>${r.removal.hits.map((h) =>
-    `<tr><td class="n">${h.cost}${h.xNeeded ? ` <span class="tag">X=${h.xNeeded}</span>` : ""}</td><td>${esc(h.r.card)}${h.r.fromOtherFace ? ` <span class="tag">${esc(h.r.face)}</span>` : ""}</td><td>${esc(h.r.rarity)}</td>
+    `<tr class="click" data-rem="${h.r.id}"><td class="n">${h.cost}${h.xNeeded ? ` <span class="tag">X=${h.xNeeded}</span>` : ""}</td><td>${esc(h.r.card)}${h.r.fromOtherFace ? ` <span class="tag">${esc(h.r.face)}</span>` : ""}</td><td>${esc(h.r.rarity)}</td>
      <td>${esc(E.describeRemoval(h.r))}${h.wardNote ? ` <span class="tag">${esc(h.wardNote)} also applies</span>` : ""}</td></tr>`).join("")}</tbody></table>`;
 }
 function removalMissTable(r) {
@@ -865,7 +894,7 @@ function removalMissTable(r) {
   const why = { restriction: "restriction doesn't match", indestructible: "indestructible", hexproof: "hexproof", protection: "protection",
     shroud: "shroud", "not enough damage": "not enough damage", "not enough": "not enough", "unknown toughness": "variable toughness" };
   return `<table><thead><tr><th class="n">Cost</th><th>Card</th><th>Parsed as</th><th>Why not</th></tr></thead><tbody>${misses.sort((a, b) => a.x.cost - b.x.cost).map(({ x, why: w }) =>
-    `<tr><td class="n">${x.cost}</td><td>${esc(x.card)}</td><td>${esc(E.describeRemoval(x))}</td><td class="muted">${esc(why[w] || w)}</td></tr>`).join("")}</tbody></table>`;
+    `<tr class="click" data-rem="${x.id}"><td class="n">${x.cost}</td><td>${esc(x.card)}</td><td>${esc(E.describeRemoval(x))}</td><td class="muted">${esc(why[w] || w)}</td></tr>`).join("")}</tbody></table>`;
 }
 
 // ------------------------------------------------------------ set table
@@ -907,13 +936,13 @@ function renderRemoval() {
   const counted = new Set(state.analysis.counted);
   const rows = all.map((x) => {
     const n = counted.has(x) ? creatures.filter((r) => E.removalVs(x, r.cr).kills).length : null;
-    return `<tr><td class="n">${x.cost}</td><td>${esc(x.card)}${x.fromOtherFace ? ` <span class="tag">${esc(x.face)}</span>` : ""}</td><td>${esc(x.rarity)}</td><td>${esc(x.colors.join("") || "C")}</td>
+    return `<tr class="click" data-rem="${x.id}"><td class="n">${x.cost}</td><td>${esc(x.card)}${x.fromOtherFace ? ` <span class="tag">${esc(x.face)}</span>` : ""}</td><td>${esc(x.rarity)}</td><td>${esc(x.colors.join("") || "C")}</td>
       <td>${esc(E.describeRemoval(x))}${!counted.has(x) ? ` <span class="tag">not counted</span>` : ""}</td>
       <td class="n" title="Creatures in the set it kills">${n == null ? "–" : `${n}/${creatures.length}`}</td><td class="oracle">${esc(x.text)}</td></tr>`;
   }).join("");
   const un = state.prep.unparsed.map((u) => `<tr><td class="n">${u.cmc}</td><td>${esc(u.card)}</td><td class="oracle">${esc(u.text)}</td></tr>`).join("");
   $("#removalView").innerHTML = `
-    <p class="intro">${state.analysis.counted.length} counted removal effects. Rows tagged “not counted” (fight, bite, edict, bounce, conditional, or switched off in How it works) are shown but don't affect any numbers.</p>
+    <p class="intro">${state.analysis.counted.length} counted removal effects. Click a row to open it. Rows tagged “not counted” (fight, bite, edict, bounce, conditional, or switched off in How it works) are shown but don't affect any numbers.</p>
     <div class="scroll"><table><thead><tr><th class="n">Cost</th><th>Card</th><th>Rarity</th><th>Color</th><th>Read as</th><th class="n">Kills</th><th>Text</th></tr></thead><tbody>${rows}</tbody></table></div>
     <details style="margin-top:14px"><summary>Removal-like text the parser skipped (${state.prep.unparsed.length})</summary>
     <p class="intro">Many are correct to skip (they hit your own creatures, artifacts, or graveyards). The rest are parser gaps.</p>
@@ -946,11 +975,208 @@ function renderMethod() {
   </div>`;
 }
 
+// ------------------------------------------------------------ removal spell view
+// Per counted removal effect: which creatures in the set it kills (and for how much mana), which survive and why.
+const WHY_LABEL = { restriction: "Doesn't match the target restriction", indestructible: "Indestructible", hexproof: "Hexproof", protection: "Protection from its color",
+  shroud: "Shroud", "not enough damage": "Toughness too high", "not enough": "Toughness too high", "unknown toughness": "Variable toughness (*)" };
+const remKey = (x) => x.id;
+function computeRemovalStats() {
+  state.prep.removal.forEach((x, i) => { if (x.id == null) x.id = i; });
+  const rs = state.analysis.results, W = E.RARITY_WEIGHT, wOf = (r) => W[r.cr.rarity] || 0.1;
+  const wAll = rs.reduce((s, r) => s + wOf(r), 0), commons = rs.filter((r) => r.cr.rarity === "common").length;
+  const stats = new Map();
+  for (const x of state.analysis.counted) {
+    const kills = [], misses = [];
+    for (const r of rs) {
+      const v = E.removalVs(x, r.cr);
+      if (v.kills) kills.push({ r, cost: v.cost, xNeeded: v.xNeeded }); else misses.push({ r, why: v.why });
+    }
+    const tempo = { up: 0, same: 0, down: 0 };
+    for (const k of kills) tempo[k.r.cr.cmc > k.cost ? "up" : k.r.cr.cmc === k.cost ? "same" : "down"]++;
+    stats.set(x.id, { x, kills, misses, n: rs.length, killPct: rs.length ? kills.length / rs.length : null,
+      weighted: wAll ? kills.reduce((s, k) => s + wOf(k.r), 0) / wAll : null, tempo,
+      commons: { kills: kills.filter((k) => k.r.cr.rarity === "common").length, n: commons } });
+  }
+  const all = [...stats.values()];
+  for (const st of all) {
+    const same = all.filter((o) => o.x.cost === st.x.cost);
+    const rank = (get) => ({ all: E.percentile(all.map(get), get(st)), same: E.percentile(same.map(get), get(st)) });
+    st.pct = { kills: rank((o) => o.killPct), weighted: rank((o) => o.weighted), up: rank((o) => o.tempo.up) };
+  }
+  state.remStats = stats;
+  if (state.remSel == null || !state.prep.removal[state.remSel]) {
+    const best = all.slice().sort((a, b) => b.killPct - a.killPct || a.x.cost - b.x.cost)[0];
+    state.remSel = best ? best.x.id : state.prep.removal.length ? 0 : null;
+  }
+}
+function uncountedWhy(x) {
+  if (!state.analysis.removal.includes(x)) return "Switched off in How it works (sweepers, can't-attack-or-block auras, or situational removal).";
+  if (x.kind === "bounce") return "It returns the creature to its owner's hand, so it doesn't kill.";
+  if (x.kind === "fight" || x.kind === "bite") return "It uses one of your creatures, so what it kills depends on your board.";
+  if (x.kind === "edict") return "Your opponent chooses which creature to sacrifice.";
+  return "It has a condition the analyzer doesn't check.";
+}
+const remSorters = {
+  kills: (st) => (st ? -st.killPct : 9), weighted: (st) => (st ? -st.weighted : 9), up: (st) => (st ? -st.tempo.up : 9),
+  cost: (st, x) => x.cost, name: () => 0,
+};
+const remSortVal = {
+  kills: (st) => (st ? `${st.kills.length}/${st.n}` : "–"), weighted: (st) => (st ? pct(st.weighted) : "–"),
+  up: (st) => (st ? String(st.tempo.up) : "–"), cost: (st, x) => `${x.cost} mana`, name: (st, x) => `${x.cost} mana`,
+};
+function visibleRemoval() {
+  const q = state.remSearch.trim().toLowerCase();
+  return state.prep.removal.filter((x) => {
+    if (!state.remShowUncounted && !state.remStats.has(x.id)) return false;
+    if (q && !x.card.toLowerCase().includes(q) && !E.describeRemoval(x).toLowerCase().includes(q)) return false;
+    if (state.remColors.size) {
+      const cs = x.colors || [];
+      if (state.remColors.has("M")) { if (cs.length < 2) return false; }
+      else if (![...state.remColors].some((c) => (c === "C" ? !cs.length : cs.includes(c)))) return false;
+    }
+    return true;
+  });
+}
+function renderRemList() {
+  const k = state.remSort;
+  const rows = visibleRemoval().map((x) => ({ x, st: state.remStats.get(x.id) }))
+    .sort((a, b) => remSorters[k](a.st, a.x) - remSorters[k](b.st, b.x) || a.x.cost - b.x.cost || a.x.card.localeCompare(b.x.card));
+  $("#remList").innerHTML = rows.map(({ x, st }) => `
+    <div class="item${st ? "" : " off"}" role="option" data-rem="${x.id}" aria-current="${x.id === state.remSel}">
+      <span class="nm">${esc(x.card)}${x.fromOtherFace ? ` <span class="tag">${esc(x.face)}</span>` : ""}</span><span class="val">${esc(remSortVal[k](st, x))}</span>
+      <span class="sub">${esc(E.describeRemoval(x))} · ${esc((x.colors || []).join("") || "C")} · ${esc(x.rarity)}${st ? "" : " · not counted"}</span>
+    </div>`).join("") || `<div class="muted" style="padding:12px">No removal matches.</div>`;
+}
+function remByMvChart(st) {
+  const W = CW, H = 190, m = { l: 8, r: 8, t: 18, b: 24 };
+  const b = (v) => Math.min(7, Math.max(0, v));
+  const cols = Array.from({ length: 8 }, () => ({ all: 0, up: 0, same: 0, down: 0 }));
+  for (const r of state.analysis.results) cols[b(r.cr.cmc)].all++;
+  for (const k of st.kills) cols[b(k.r.cr.cmc)][k.r.cr.cmc > k.cost ? "up" : k.r.cr.cmc === k.cost ? "same" : "down"]++;
+  const max = Math.max(1, ...cols.map((c) => c.all)), bw = (W - m.l - m.r) / 8;
+  const yv = (v) => H - m.b - (v / max) * (H - m.t - m.b);
+  const COL = { down: "lose", same: "trade", up: "win" }, LBL = { down: "cost less than the mana spent", same: "cost the same", up: "cost more than the mana spent" };
+  let g = `<line class="axis" x1="${m.l}" x2="${W - m.r}" y1="${H - m.b}" y2="${H - m.b}"/>`;
+  cols.forEach((c, i) => {
+    const cx = m.l + i * bw + bw / 2, w = Math.min(30, bw - 10), lbl = i === 7 ? "7+" : String(i);
+    const own = i === b(st.x.cost), hit = c.up + c.same + c.down;
+    g += `<text x="${cx}" y="${H - 8}" text-anchor="middle"${own ? ` style="fill:var(--sel);font-weight:700"` : ""}>${lbl}</text>`;
+    if (!c.all) return;
+    g += barPath(cx - w / 2, yv(c.all), w, H - m.b - yv(c.all), "var(--bar-ghost)", `${c.all} creature${c.all > 1 ? "s" : ""} at mana value ${lbl}; it kills ${hit}`);
+    let base = 0;
+    const segs = ["down", "same", "up"].filter((k) => c[k]);
+    segs.forEach((k, j) => {
+      const y0 = yv(base + c[k]), h = yv(base) - y0, tip = `Kills ${c[k]} of ${c.all} at mana value ${lbl} that ${LBL[k]}`;
+      g += j === segs.length - 1 ? barPath(cx - w / 2, y0, w, h, `var(--${COL[k]})`, tip)
+        : `<rect x="${cx - w / 2}" y="${y0}" width="${w}" height="${Math.max(0, h - 1)}" fill="var(--${COL[k]})" data-tip="${esc(tip)}"/>`;
+      base += c[k];
+    });
+    g += `<text x="${cx}" y="${yv(c.all) - 5}" text-anchor="middle" style="fill:var(--text)">${hit}/${c.all}</text>`;
+  });
+  g += `<text x="${(m.l + W - m.r) / 2}" y="${H + 12}" text-anchor="middle">Creature mana value</text>`;
+  return `<svg viewBox="0 0 ${W} ${H + 16}" width="${W}" role="img" aria-label="Creatures killed by mana value">${g}</svg>`;
+}
+function whyBars(st) {
+  const counts = new Map();
+  for (const m of st.misses) counts.set(WHY_LABEL[m.why] || m.why, (counts.get(WHY_LABEL[m.why] || m.why) || []).concat(m.r));
+  if (!counts.size) return `<p class="muted">Nothing survives it.</p>`;
+  const rows = [...counts.entries()].sort((a, b) => b[1].length - a[1].length);
+  const W = CW, lab = Math.min(230, Math.round(W * 0.45)), barW = W - lab - 44, rowH = 26, max = Math.max(...rows.map((r) => r[1].length));
+  let g = "";
+  rows.forEach(([label, list], i) => {
+    const y = i * rowH + 4, w = Math.max(2, (list.length / max) * barW);
+    const ex = list.slice().sort((a, b) => a.cr.cmc - b.cr.cmc).slice(0, 4).map((r) => r.cr.front).join(", ") + (list.length > 4 ? ", …" : "");
+    g += `<text x="0" y="${y + 15}" style="fill:var(--text)">${esc(label)}</text>`;
+    g += `<rect x="${lab}" y="${y}" width="${w.toFixed(1)}" height="20" rx="4" fill="var(--lose)" data-tip="${esc(`${list.length}: ${ex}`)}"/>`;
+    g += `<text x="${(lab + w + 6).toFixed(1)}" y="${y + 15}" style="fill:var(--text)">${list.length}</text>`;
+  });
+  return `<svg viewBox="0 0 ${W} ${rows.length * rowH + 6}" width="${W}" role="img" aria-label="Why creatures survive">${g}</svg>`;
+}
+function remKillTable(st) {
+  if (!st.kills.length) return `<p class="muted">None.</p>`;
+  const rows = st.kills.slice().sort((a, b) => b.r.cr.cmc - a.r.cr.cmc || a.r.cr.name.localeCompare(b.r.cr.name)).map((k) => {
+    const t = k.r.cr.cmc > k.cost ? "out-win" : k.r.cr.cmc === k.cost ? "out-trade" : "out-lose";
+    return `<tr class="click" data-card="${esc(k.r.cr.name)}"><td class="n">${k.r.cr.cmc}</td><td>${esc(k.r.cr.front)}${k.r.cr.edited ? ` <span class="tag">edited</span>` : ""}</td><td class="n">${k.r.cr.power ?? "*"}/${k.r.cr.toughness ?? "*"}</td><td>${esc(k.r.cr.rarity)}</td>
+      <td class="n ${t}">${k.cost}${k.xNeeded ? ` <span class="tag">X=${k.xNeeded}</span>` : ""}${k.r.cr.ward && st.x.targeted ? ` <span class="tag">${esc(k.r.cr.ward.text)}</span>` : ""}</td></tr>`;
+  }).join("");
+  return `<table><thead><tr><th class="n">MV</th><th>Creature</th><th class="n">P/T</th><th>Rarity</th><th class="n">Mana spent</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+function remMissTable(st) {
+  if (!st.misses.length) return `<p class="muted">None.</p>`;
+  const rows = st.misses.slice().sort((a, b) => a.r.cr.cmc - b.r.cr.cmc || a.r.cr.name.localeCompare(b.r.cr.name)).map((m) =>
+    `<tr class="click" data-card="${esc(m.r.cr.name)}"><td class="n">${m.r.cr.cmc}</td><td>${esc(m.r.cr.front)}${m.r.cr.edited ? ` <span class="tag">edited</span>` : ""}</td><td class="n">${m.r.cr.power ?? "*"}/${m.r.cr.toughness ?? "*"}</td><td>${esc(WHY_LABEL[m.why] || m.why)}</td></tr>`).join("");
+  return `<table><thead><tr><th class="n">MV</th><th>Creature</th><th class="n">P/T</th><th>Why it survives</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+function renderRemDetail() {
+  const el = $("#remDetail"), x = state.prep.removal[state.remSel];
+  if (!x) { el.innerHTML = `<p class="muted">No removal parsed in this set.</p>`; return; }
+  measureCharts(el);
+  el.dataset.w = String(el.clientWidth);
+  if (!$("#remView").hidden) history.replaceState(null, "", `#set=${encodeURIComponent(state.set)}&rem=${x.id}`);
+  const st = state.remStats.get(x.id);
+  const filt = E.describeFilter(x.filter);
+  const tags = [x.sweeper ? "Hits every creature it matches" : x.targeted ? "Targeted: hexproof, ward and protection matter" : "Not targeted",
+    filt ? `Only: ${filt}` : "", x.temporary ? "Temporary exile" : "", st ? "" : "Not counted"].filter(Boolean);
+  const head = `<div class="hero">
+      <div class="himg">${x.img ? `<img src="${esc(x.img)}" alt="${esc(x.card)}" loading="lazy">` : ""}</div>
+      <div class="hhead">
+        <h2 class="cardname">${esc(x.card)}${x.fromOtherFace ? ` <span class="tag">${esc(x.face)}</span>` : ""}</h2>
+        <div class="facts">${esc(x.costLabel || `${x.cost} mana`)} · ${esc(E.describeRemoval(x))} · ${esc((x.colors || []).join("") || "colorless")} · ${esc(x.rarity)}</div>
+        <div class="kws">${tags.map((t) => `<span class="tag">${esc(t)}</span>`).join("")}</div>
+      </div>`;
+  if (!st) {
+    el.innerHTML = `${head}<div class="htiles"><p class="muted">Not counted: ${esc(uncountedWhy(x))}</p></div></div>
+      <h2 class="sec">Card text</h2><div class="oracle">${esc(x.text)}</div>`;
+    bindChartHover(el); return;
+  }
+  const nCounted = state.remStats.size, sameN = [...state.remStats.values()].filter((o) => o.x.cost === x.cost).length;
+  const t = st.tempo;
+  const tiles = [
+    rankTile("Creatures it kills", nOf(st.kills.length, st.n), st.pct.kills, `Creatures in the set it kills (${pct(st.killPct)}).${x.x ? " An X spell kills anything given enough mana: see Mana spent below." : ""}`),
+    rankTile("Weighted by rarity", pct(st.weighted), st.pct.weighted, "Share of the creatures you'll actually face that it kills: commons count more than rares, roughly by how often they show up in packs."),
+    rankTile("Kills pricier creatures", nOf(t.up, st.kills.length), st.pct.up, "Kills where the creature's mana value is higher than the mana spent on this (X and ward included). Those are tempo wins."),
+    rankTile("Commons it kills", nOf(st.commons.kills, st.commons.n), null, "The creatures you'll see most often in Limited."),
+  ].join("");
+  el.innerHTML = `${head}
+      <div class="htiles"><div class="tiles">${tiles}</div>
+        <div class="legend rankkey"><span>Rank among</span><span><i style="background:var(--other)"></i>all ${nCounted} counted removal effects</span><span><i style="background:var(--same)"></i>the ${sameN} that cost ${x.cost}</span><span>· hover a box for its definition</span></div></div>
+    </div>
+    <h2 class="sec">What it kills</h2>
+    <div class="facts3">
+      ${fact("Tempo up", t.up, "kills a pricier creature", "Creature's mana value is higher than the mana spent.")}
+      ${fact("Even", t.same, "kills one that costs the same")}
+      ${fact("Tempo down", t.down, "kills a cheaper creature", "You spend more mana than the creature cost.")}
+    </div>
+    <div class="grid2">
+      <div class="panel"><h3>Creatures killed by mana value</h3>${remByMvChart(st)}
+        <div class="legend"><span><i class="sq" style="background:var(--win)"></i>Creature costs more than the mana spent</span><span><i class="sq" style="background:var(--trade)"></i>Same</span><span><i class="sq" style="background:var(--lose)"></i>Costs less</span><span><i class="sq" style="background:var(--bar-ghost)"></i>Survives</span></div>
+        ${howto(`Each column is the set's creatures at that mana value; the colored part is what this kills. The orange label is this spell's own cost.${x.x ? " For X spells, mana spent includes the X needed for that creature." : ""}`)}</div>
+      <div class="panel"><h3>Why the rest survive (${st.misses.length})</h3>${whyBars(st)}
+        ${howto("Each bar counts surviving creatures by the first reason found. Hover a bar for examples.")}</div>
+    </div>
+    <h2 class="sec">Lists</h2>
+    <div class="lists">
+      <details open><summary>Creatures it kills (${st.kills.length})</summary>${remKillTable(st)}</details>
+      <details><summary>Creatures that survive, and why (${st.misses.length})</summary>${remMissTable(st)}</details>
+      <details><summary>Card text</summary><div class="oracle">${esc(x.text)}</div></details>
+    </div>`;
+  bindChartHover(el);
+}
+function openRem(id) {
+  if (!state.prep.removal[id]) return;
+  state.remSel = Number(id);
+  tipEl.hidden = true;
+  selectTab("remView");
+  renderRemList(); renderRemDetail();
+  const item = $(`#remList .item[aria-current="true"]`); if (item) item.scrollIntoView({ block: "nearest" });
+}
+
 function renderAll() {
   renderList(); renderDetail();
   const active = $(".tab[aria-selected=true]").dataset.view;
   if (active === "tableView") renderTable();
   if (active === "removalView") renderRemoval();
+  if (active === "remView") { renderRemList(); renderRemDetail(); }
   if (active === "methodView") renderMethod();
 }
 
@@ -983,13 +1209,15 @@ function selectTab(id) {
   if (!state.analysis) return;
   if (id === "creatureView" && $("#detail").dataset.w !== String($("#detail").clientWidth)) renderDetail();
   if (id === "tableView") { renderTable(); bindChartHover($("#tableView")); }
-  if (id === "removalView") renderRemoval();
+  if (id === "removalView") { renderRemoval(); bindChartHover($("#removalView")); }
+  if (id === "remView") { renderRemList(); renderRemDetail(); }
   if (id === "methodView") renderMethod();
 }
 
 document.addEventListener("click", (e) => {
   const tab = e.target.closest(".tab"); if (tab) return selectTab(tab.dataset.view);
   const item = e.target.closest("#list .item"); if (item) return openCard(item.dataset.name);
+  const rem = e.target.closest("[data-rem]"); if (rem) return openRem(rem.dataset.rem);
   const th = e.target.closest("#tableView th[data-key]");
   if (th) { const k = th.dataset.key; state.tableSort = { key: k, dir: state.tableSort.key === k ? -state.tableSort.dir : (tableCols.find((c) => c.key === k).text ? 1 : -1) }; return renderTable(); }
   const row = e.target.closest("[data-card]"); if (row) return openCard(row.dataset.card);
@@ -1005,6 +1233,7 @@ let resizeT;
 window.addEventListener("resize", () => {
   clearTimeout(resizeT);
   resizeT = setTimeout(() => {
+    if (!$("#remView").hidden && state.remStats && $("#remDetail").dataset.w !== String($("#remDetail").clientWidth)) { const y = window.scrollY; renderRemDetail(); window.scrollTo(0, y); return; }
     if (!state.selected || $("#creatureView").hidden || $("#detail").dataset.w === String($("#detail").clientWidth)) return;
     const y = window.scrollY; renderDetail(); window.scrollTo(0, y);
   }, 150);
@@ -1020,12 +1249,13 @@ $("#methodView").addEventListener("change", (e) => {
   renderList(); renderDetail();
 });
 document.addEventListener("keydown", (e) => {
-  if (e.target.matches("input, select, textarea") || $("#creatureView").hidden) return;
+  const onRem = !$("#remView").hidden;
+  if (e.target.matches("input, select, textarea") || ($("#creatureView").hidden && !onRem)) return;
   if (e.key !== "ArrowDown" && e.key !== "ArrowUp" && e.key !== "j" && e.key !== "k") return;
-  const items = [...document.querySelectorAll("#list .item")];
+  const items = [...document.querySelectorAll(onRem ? "#remList .item" : "#list .item")];
   const i = items.findIndex((n) => n.getAttribute("aria-current") === "true");
   const next = items[Math.max(0, Math.min(items.length - 1, i + (e.key === "ArrowDown" || e.key === "j" ? 1 : -1)))];
-  if (next) { e.preventDefault(); openCard(next.dataset.name); }
+  if (next) { e.preventDefault(); onRem ? openRem(next.dataset.rem) : openCard(next.dataset.name); }
 });
 
 // color chips
@@ -1038,6 +1268,18 @@ $("#colorChips").addEventListener("change", (e) => {
   renderList(); if (!$("#tableView").hidden) renderTable();
 });
 $("#sortSel").value = state.sort;
+$("#remColorChips").innerHTML = [["W", "W"], ["U", "U"], ["B", "B"], ["R", "R"], ["G", "G"], ["C", "C"], ["M", "Multi"]].map(([c, l]) =>
+  `<label class="chip"><input type="checkbox" value="${c}"><span>${l}</span></label>`).join("");
+$("#remColorChips").addEventListener("change", (e) => {
+  const v = e.target.value;
+  if (e.target.checked) { if (v === "M") state.remColors.clear(); else state.remColors.delete("M"); state.remColors.add(v); } else state.remColors.delete(v);
+  document.querySelectorAll("#remColorChips input").forEach((i) => (i.checked = state.remColors.has(i.value)));
+  renderRemList();
+});
+$("#remSearch").addEventListener("input", (e) => { state.remSearch = e.target.value; renderRemList(); });
+$("#remSortSel").value = state.remSort;
+$("#remSortSel").addEventListener("change", (e) => { state.remSort = e.target.value; store.set("remSort", state.remSort); renderRemList(); });
+$("#remShowUncounted").addEventListener("change", (e) => { state.remShowUncounted = e.target.checked; renderRemList(); });
 
 // ------------------------------------------------------------ start
 (async () => {
