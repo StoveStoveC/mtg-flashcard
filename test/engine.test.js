@@ -234,3 +234,16 @@ test("grants limited by power/toughness or keyword apply when the creature itsel
   assert.equal(cr("Flier", { p: "2", t: "2", text: "Flying\nCreatures you control with flying get +1/+1." }).power, 3);
   assert.equal(cr("Except", { p: "1", t: "1", text: "Creatures you control can't be blocked except by creatures with flying." }).kw.unblockable, false);
 });
+
+test("-N/-0 auras aren't removal; printed 0 toughness is variable", () => {
+  const aura = (text) => E.parseRemovalFromCard(card("Aura", { type: "Enchantment — Aura", cost: "{1}{U}", text }));
+  assert.equal(aura("Flash\nEnchant creature\nEnchanted creature gets -5/-0 and loses all abilities.").length, 0);
+  const shrink = aura("Enchant creature\nEnchanted creature gets -2/-2.");
+  assert.equal(shrink.length, 1);
+  assert.equal(E.describeRemoval(shrink[0]).startsWith("-2/-2"), true);
+  const clone = cr("Clone", { p: "0", t: "0", text: "You may have this creature enter as a copy of any creature on the battlefield." });
+  assert.equal(clone.toughness, null);
+  const hydra = cr("Hydra", { p: "0", t: "0", text: "This creature enters with X +1/+1 counters on it." });
+  assert.equal(hydra.power, null);
+  assert.equal(cr("Counters", { p: "0", t: "0", text: "This creature enters with two +1/+1 counters on it." }).toughness, 2);
+});

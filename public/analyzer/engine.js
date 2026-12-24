@@ -128,6 +128,9 @@
     }
     if (p != null) p += counters;
     if (tough != null) tough += counters;
+    // Printed 0 toughness means the real size comes from somewhere else (X counters, copying, devour,
+    // "+1/+1 for each ..."). Treat it as variable, like */*, instead of a creature that dies to everything.
+    if (tough != null && tough <= 0) { p = null; tough = null; }
 
     // Ward and protection, like other keywords, count only on keyword lines (not "creatures you control have ward").
     const kwLines = text.split("\n").map((x) => x.trim()).filter((x) => x && (!/\.$/.test(x) || /^ward\b/i.test(x)));
@@ -500,8 +503,9 @@
           continue;
         }
         const mm = t.match(/enchanted creature gets -(\d+)\/-(\d+)/);
+        if (mm && Number(mm[2]) === 0) continue; // -N/-0 lowers power only: not removal
         if (mm) {
-          found.push(mk(card, face, { kind: "minus", amount: Number(mm[2]), cost, costLabel: `${cost} (mana value)`, source: "aura", filter: {}, text: faceText, targeted: true }));
+          found.push(mk(card, face, { kind: "minus", amount: Number(mm[2]), pAmount: Number(mm[1]), cost, costLabel: `${cost} (mana value)`, source: "aura", filter: {}, text: faceText, targeted: true }));
           continue;
         }
         if (/exile enchanted creature|destroy enchanted creature/.test(t) && !oppOnly) { /* rare; fall through */ }
@@ -551,7 +555,8 @@
             return;
           }
           if ((m = t.match(/(?:all|each) (?:other )?(.*?)creatures? (?:your opponents control |an opponent controls )?gets? -(\d+|x)\/-(\d+|x)/))) {
-            add({ kind: "minus", amount: m[3] === "x" ? null : Number(m[3]), x: m[3] === "x", filter: parseTargetPhrase((m[1] || "") + "creature") || {}, sweeper: true, targeted: false });
+            if (m[3] === "0") return; // -N/-0 doesn't kill
+            add({ kind: "minus", amount: m[3] === "x" ? null : Number(m[3]), pAmount: m[2] === "x" ? null : Number(m[2]), x: m[3] === "x", filter: parseTargetPhrase((m[1] || "") + "creature") || {}, sweeper: true, targeted: false });
             return;
           }
           // Targeted destroy / exile
@@ -577,7 +582,7 @@
             if (!filt) return;
             const tough = m[3];
             if (tough === "0") return;
-            add({ kind: "minus", amount: tough === "x" ? null : Number(tough), x: tough === "x", filter: filt, targeted: true });
+            add({ kind: "minus", amount: tough === "x" ? null : Number(tough), pAmount: m[2] === "x" ? null : Number(m[2]), x: tough === "x", filter: filt, targeted: true });
             return;
           }
           // Bounce
@@ -613,7 +618,7 @@
   function describeRemoval(r) {
     const base = {
       destroy: "Destroy", exile: r.temporary ? "Exile (temporary: until it leaves)" : "Exile",
-      damage: r.x ? "X damage" : `${r.amount} damage`, minus: r.x ? "-X/-X" : `-${r.amount}/-${r.amount}`,
+      damage: r.x ? "X damage" : `${r.amount} damage`, minus: r.x ? `-${r.pAmount == null ? "X" : r.pAmount}/-X` : `-${r.pAmount == null ? r.amount : r.pAmount}/-${r.amount}`,
       fight: "Fight (uses your creature)", bite: "Bite (uses your creature)",
       edict: "Edict (opponent sacrifices)", pacify: "Can't attack or block (aura)", bounce: "Return to hand",
     }[r.kind];
@@ -657,7 +662,7 @@
       case "minus":
         if (t == null) return { kills: false, why: "unknown toughness" };
         if (r.x) return { kills: true, cost: cost + t, xNeeded: t };
-        return r.amount >= t ? { kills: true, cost } : { kills: false, why: "not enough" };
+        return r.amount > 0 && r.amount >= t ? { kills: true, cost } : { kills: false, why: "not enough" };
     }
     return { kills: false, why: "?" };
   }
