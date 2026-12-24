@@ -1,6 +1,10 @@
-# Limited Grade Flash Cards
+# Limited Insights
 
-Flash cards for MTG Limited: the card image is on the front; tap or click it to flip and see the card's letter grade.
+Two tools for MTG Limited, at https://limitedinsights.com/:
+- **Set Analyzer** (the home page, `/`): how every creature does in combat and against the set's removal.
+- **Flash cards** (`/flashcards/`): the card image is on the front; tap or click it to flip and see the card's letter grade.
+
+Old addresses redirect: `/analyzer/` goes to `/`, and `/flashcard` goes to `/flashcards/`.
 
 ## Hosted version (GitHub Pages)
 - Site address: https://limitedinsights.com/
@@ -12,7 +16,7 @@ Flash cards for MTG Limited: the card image is on the front; tap or click it to 
 Requires Node 18 or newer. There are no other installs.
 
     node server.js
-    # then open http://localhost:3000 in a browser
+    # then open http://localhost:3000 (analyzer) or http://localhost:3000/flashcards/ in a browser
 
 ## Where the data comes from
 - 17lands public datasets (https://www.17lands.com/public_datasets). 17lands says these are the only data permitted for outside use.
@@ -38,9 +42,9 @@ Requires Node 18 or newer. There are no other installs.
 - The app remembers which group you were on for each set and format.
 - The self-check score and "Review missed" apply to the current group.
 
-## Set Analyzer (`/analyzer/`)
+## Set Analyzer (`/`)
 A second page that compares every creature in a set against every other card in that set, to show how strong a card is within its own Limited format.
-- Hosted: https://limitedinsights.com/analyzer/ · Local: `node server.js`, then http://localhost:3000/analyzer/
+- Hosted: https://limitedinsights.com/ · Local: `node server.js`, then http://localhost:3000/
 - Per creature: creatures with lower mana value it dies to, creatures with higher mana value it kills, the cheapest removal in the set that answers it, the share of the set's removal that answers it, and evasion (how many creatures can block it).
 - "How it stacks up": percentile against all creatures and against creatures with the same mana value. Charts: combat score vs. mana value for the whole set, one-on-one outcome shares, and a removal ladder by cost.
 - Optional overlay of 17lands GIH WR (the only number on the page measured from real games).
@@ -49,7 +53,7 @@ A second page that compares every creature in a set against every other card in 
 
 Files
 - `public/analyzer/engine.js`: all analysis logic (pure functions, runs in the browser and in Node). New metrics go here.
-- `public/analyzer/index.html`: the page.
+- `public/index.html`: the page. (`public/analyzer/index.html` only redirects old links to `/`.)
 - `build-cards.js`: writes `public/data/cards/<SET>.json` from Scryfall for the sets in `sets.config.json` (runs in the deploy workflow). A set with no prebuilt file is fetched live from Scryfall in the browser ("Other set code…" in the set menu).
 - `test/engine.test.js`: run with `node --test`.
 

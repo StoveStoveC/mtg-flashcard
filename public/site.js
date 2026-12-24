@@ -5,7 +5,7 @@
   // GOATCOUNTER_CODE: the name chosen at goatcounter.com signup (the "x" in x.goatcounter.com). Empty = no counting.
   var GOATCOUNTER_CODE = "stovestovec";
   var page = document.body.dataset.page; // "cards" or "analyzer"
-  var root = page === "analyzer" ? "../" : "./";
+  // The analyzer is the home page (/); the flash cards live at /flashcards/.
   var css = document.createElement("style");
   css.textContent =
     ".sitenav{display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap;padding:8px 16px;background:#0f1114;border-bottom:1px solid #2b2f38;font:14px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}" +
@@ -23,10 +23,10 @@
   nav.className = "sitenav";
   nav.setAttribute("aria-label", "Site");
   nav.innerHTML =
-    '<a class="brand" href="' + root + '">Limited Insights <span class="beta" title="A free fan project, made for fun and still in development. Numbers can be wrong or change.">Beta</span></a>' +
+    '<a class="brand" href="/">Limited Insights <span class="beta" title="A free fan project, made for fun and still in development. Numbers can be wrong or change.">Beta</span></a>' +
     '<div class="tools">' +
-    '<a href="' + root + '"' + (page === "cards" ? ' aria-current="page"' : "") + ">Flash cards</a>" +
-    '<a href="' + root + 'analyzer/"' + (page === "analyzer" ? ' aria-current="page"' : "") + ">Set analyzer</a>" +
+    '<a href="/"' + (page === "analyzer" ? ' aria-current="page"' : "") + ">Set analyzer</a>" +
+    '<a href="/flashcards/"' + (page === "cards" ? ' aria-current="page"' : "") + ">Flash cards</a>" +
     "</div><span class=\"sp\"></span>" +
     (FEEDBACK_URL ? '<a class="fb" href="' + FEEDBACK_URL + '" target="_blank" rel="noopener">Send feedback</a>' : "");
   document.body.insertBefore(nav, document.body.firstChild);
