@@ -9,6 +9,7 @@
     --bg: #14161a; --panel: #1b1e24; --panel2: #23272e; --line: #2b2f38; --grid: #2a2e36;
     --text: #e8e9ec; --muted: #9aa0ab; --faint: #6d7380; --accent: #5b8def;
     /* Data colors (dark-mode steps of the validated reference palette) */
+    --xspell: #2bb39a;   /* X spells in the removal scatter */
     --sel: #e76624;      /* the selected card */
     --same: #338ced;     /* same mana value */
     --other: #5d636e;    /* every other creature (neutral, not a series hue) */
@@ -128,7 +129,7 @@
   /* charts: drawn at their on-screen width, so these sizes are real pixels */
   svg { display: block; width: 100%; height: auto; overflow: visible; }
   svg text { fill: var(--muted); font-size: 12px; }
-  svg text.hi { fill: var(--text); paint-order: stroke; stroke: var(--panel); stroke-width: 4px; stroke-linejoin: round; }
+  svg text.hi { pointer-events: none; fill: var(--text); paint-order: stroke; stroke: var(--panel); stroke-width: 4px; stroke-linejoin: round; }
   svg text.in { fill: #0e1013; font-weight: 600; }
   svg .axis { stroke: var(--grid); stroke-width: 1; }
   .tip { position: fixed; pointer-events: none; background: #0e1013; border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px;
@@ -264,6 +265,7 @@ const state = {
   tableSort: { key: "score", dir: -1 },
   scatterMetric: store.get("scatterMetric", "score"),
   chartMv: { trade: "all", removal: "all" },
+  remScatterY: store.get("remScatterY", "kills"), remScatterX: store.get("remScatterX", false),
   remSel: null, remSearch: "", remColors: new Set(), remSort: store.get("remSort", "kills"), remShowUncounted: false,
   edits: new Map(), // creature name -> what-if edit (see E.applyEdit); per set, kept until reset or reload
   editOpen: false,
@@ -941,7 +943,9 @@ function renderRemoval() {
       <td class="n" title="Creatures in the set it kills">${n == null ? "–" : `${n}/${creatures.length}`}</td><td class="oracle">${esc(x.text)}</td></tr>`;
   }).join("");
   const un = state.prep.unparsed.map((u) => `<tr><td class="n">${u.cmc}</td><td>${esc(u.card)}</td><td class="oracle">${esc(u.text)}</td></tr>`).join("");
+  const vw = clamp($("#removalView").clientWidth - 32 - 26, 280, 1300);
   $("#removalView").innerHTML = `
+    <div class="panel" style="margin-bottom:16px"><h3>All removal at a glance ${remScatterCtrls()}</h3>${removalScatter(null, vw)}${remScatterHow}</div>
     <p class="intro">${state.analysis.counted.length} counted removal effects. Click a row to open it. Rows tagged “not counted” (fight, bite, edict, bounce, conditional, or switched off in How it works) are shown but don't affect any numbers.</p>
     <div class="scroll"><table><thead><tr><th class="n">Cost</th><th>Card</th><th>Rarity</th><th>Color</th><th>Read as</th><th class="n">Kills</th><th>Text</th></tr></thead><tbody>${rows}</tbody></table></div>
     <details style="margin-top:14px"><summary>Removal-like text the parser skipped (${state.prep.unparsed.length})</summary>
@@ -1154,6 +1158,7 @@ function renderRemDetail() {
       <div class="panel"><h3>Why the rest survive (${st.misses.length})</h3>${whyBars(st)}
         ${howto("Each bar counts surviving creatures by the first reason found. Hover a bar for examples.")}</div>
     </div>
+    <div class="panel" style="margin-top:16px"><h3>Compared with the set's removal ${remScatterCtrls()}</h3>${removalScatter(x.id, FW)}${remScatterHow}</div>
     <h2 class="sec">Lists</h2>
     <div class="lists">
       <details open><summary>Creatures it kills (${st.kills.length})</summary>${remKillTable(st)}</details>
@@ -1162,6 +1167,97 @@ function renderRemDetail() {
     </div>`;
   bindChartHover(el);
 }
+// All counted removal in the set: x = mana spent, y = share of the set's creatures it kills.
+// X spells are left out by default (no fixed cost); the toggle plots each X value until the spell reaches its maximum.
+function remScatterPoints() {
+  const yOf = state.remScatterY === "weighted" ? "weighted" : "killPct";
+  const W = E.RARITY_WEIGHT, wOf = (r) => W[r.cr.rarity] || 0.1;
+  const rs = state.analysis.results, n = rs.length, wAll = rs.reduce((s, r) => s + wOf(r), 0);
+  const fixed = [], xs = [];
+  for (const st of state.remStats.values()) {
+    if (!st.x.x) { fixed.push({ st, cost: st.x.cost, y: st[yOf] }); continue; }
+    if (!state.remScatterX) continue;
+    const need = st.kills.map((k) => k.xNeeded || 0), maxX = Math.max(1, ...need), line = [];
+    for (let X = 1; X <= maxX; X++) {
+      const hit = st.kills.filter((k) => (k.xNeeded || 0) <= X);
+      const y = yOf === "weighted" ? hit.reduce((s, k) => s + wOf(k.r), 0) / wAll : hit.length / n;
+      line.push({ st, X, cost: st.x.cost + X, y, kills: hit.length });
+    }
+    xs.push(line);
+  }
+  return { fixed, xs, xHidden: [...state.remStats.values()].filter((st) => st.x.x).length };
+}
+function removalScatter(selId, W) {
+  const { fixed, xs, xHidden } = remScatterPoints();
+  const H = clamp(Math.round(W * 0.42), 250, 390), m = { l: 58, r: 16, t: 28, b: 38 };
+  const all = fixed.concat(...xs);
+  if (!all.length) return `<p class="muted">No counted removal in this set.</p>`;
+  const maxC = Math.min(12, Math.max(6, ...all.map((p) => p.cost)));
+  const x = (c) => m.l + 10 + (Math.min(c, maxC) / maxC) * (W - m.l - m.r - 20);
+  const y = (v) => m.t + (1 - v) * (H - m.t - m.b);
+  const unit = state.remScatterY === "weighted" ? "of creatures, weighted by rarity" : "of creatures";
+  let g = "";
+  for (const v of [0, 0.25, 0.5, 0.75, 1]) g += `<line class="axis" x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}"/><text x="${m.l - 6}" y="${y(v) + 4}" text-anchor="end">${v * 100}%</text>`;
+  for (let c = 0; c <= maxC; c++) g += `<text x="${x(c)}" y="${H - m.b + 16}" text-anchor="middle">${c}${c === maxC && all.some((p) => p.cost > maxC) ? "+" : ""}</text>`;
+  g += `<text x="${(m.l + W - m.r) / 2}" y="${H - 4}" text-anchor="middle">Mana spent</text>`;
+  g += `<text x="12" y="${(m.t + H - m.b) / 2}" text-anchor="middle" transform="rotate(-90 12 ${(m.t + H - m.b) / 2})">Creatures killed</text>`;
+  // X spells: one connected run of small dots per spell
+  for (const line of xs) {
+    const isSel = line[0].st.x.id === selId;
+    g += `<polyline points="${line.filter((q, i) => q.cost <= maxC || i === line.length - 1).map((p) => `${x(p.cost).toFixed(1)},${y(p.y).toFixed(1)}`).join(" ")}" fill="none" stroke="${isSel ? "var(--sel)" : "var(--xspell)"}" stroke-width="2" opacity="${isSel ? 1 : 0.8}"/>`;
+    // past the right edge only the last X (the spell's maximum) is drawn, at the "+" column
+    for (const p of line.filter((q, i) => q.cost <= maxC || i === line.length - 1)) g += `<circle cx="${x(p.cost).toFixed(1)}" cy="${y(p.y).toFixed(1)}" r="4" fill="${isSel ? "var(--sel)" : "var(--xspell)"}" stroke="var(--panel)" stroke-width="2" data-rem="${p.st.x.id}" style="cursor:pointer"
+      data-tip="${esc(`${p.st.x.card} with X=${p.X}: ${p.cost} mana, kills ${p.kills} (${pct(p.y)} ${unit})`)}"/>`;
+  }
+  // Fixed-cost removal. A dot that would touch one already placed in its column is nudged sideways
+  // (0, -9, +9, -18, …px) so every dot stays visible and clickable.
+  const placed = [], byCol = new Map();
+  for (const p of fixed.slice().sort((a, b) => a.cost - b.cost || b.y - a.y || a.st.x.id - b.st.x.id)) {
+    const col = Math.min(p.cost, maxC), cy = y(p.y), here = byCol.get(col) || [];
+    let dx = 0;
+    for (let k = 0; k < 40; k++) {
+      dx = (k % 2 ? -1 : 1) * Math.ceil(k / 2) * 9;
+      if (!here.some((o) => Math.hypot(o.dx - dx, o.cy - cy) < 10)) break;
+    }
+    here.push({ dx, cy }); byCol.set(col, here);
+    placed.push({ p, dx, cy });
+  }
+  for (const q of placed) q.edge = Math.max(0, ...byCol.get(Math.min(q.p.cost, maxC)).filter((o) => Math.abs(o.cy - q.cy) < 10).map((o) => Math.abs(o.dx)));
+  placed.sort((a, b) => (a.p.st.x.id === selId) - (b.p.st.x.id === selId));
+  for (const { p, dx } of placed) {
+    const isSel = p.st.x.id === selId, sw = p.st.x.sweeper;
+    const cx = x(p.cost) + dx, cy = y(p.y), col = isSel ? "var(--sel)" : "var(--same)";
+    const tip = `${p.st.x.card} · ${p.cost} mana · ${E.describeRemoval(p.st.x)} · kills ${p.st.kills.length}/${p.st.n} (${pct(p.y)} ${unit})${sw ? " · also hits your creatures" : ""}`;
+    g += sw
+      ? `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${isSel ? 6.5 : 5}" fill="var(--panel)" stroke="${col}" stroke-width="2.5" data-rem="${p.st.x.id}" data-tip="${esc(tip)}" style="cursor:pointer"/>`
+      : `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${isSel ? 7 : 5}" fill="${col}" stroke="var(--panel)" stroke-width="2" data-rem="${p.st.x.id}" data-tip="${esc(tip)}" style="cursor:pointer"/>`;
+  }
+  // Direct labels: the selected spell, or else the best-value frontier (nothing cheaper kills as much)
+  const labels = [];
+  const sel = placed.find((q) => q.p.st.x.id === selId);
+  if (sel) labels.push(sel);
+  else {
+    let best = -1;
+    for (const q of placed.slice().sort((a, b) => a.p.cost - b.p.cost || b.p.y - a.p.y)) if (q.p.y > best + 0.001) { best = q.p.y; labels.push(q); }
+  }
+  // Above the dot (a labeled frontier dot is the highest at its cost, so nothing sits right above it)
+  for (const { p, edge } of labels) {
+    const cx = x(p.cost), right = cx < W * 0.62;
+    g += `<text class="hi" x="${(cx + (right ? -edge - 5 : edge + 5)).toFixed(1)}" y="${(y(p.y) - 10).toFixed(1)}" text-anchor="${right ? "start" : "end"}">${esc(p.st.x.card)}</text>`;
+  }
+  const legend = [`<span><i style="background:var(--same)"></i>Removal</span>`, `<span><i style="background:var(--panel);box-shadow:inset 0 0 0 2px var(--same)"></i>Sweeper (hits your creatures too)</span>`];
+  if (xs.length) legend.push(`<span><i style="background:var(--xspell)"></i>X spell, one dot per value of X</span>`);
+  if (selId != null && state.remStats.has(selId)) legend.unshift(`<span><i style="background:var(--sel)"></i>${esc(state.prep.removal[selId].card)}</span>`);
+  return `<svg viewBox="0 0 ${W} ${H}" width="${W}" role="img" aria-label="Removal: creatures killed by mana spent">${g}</svg>
+    <div class="legend">${legend.join("")}${!state.remScatterX && xHidden ? `<span>· ${xHidden} X spell${xHidden > 1 ? "s" : ""} hidden</span>` : ""}</div>`;
+}
+function remScatterCtrls() {
+  return `<span class="ctrls"><select class="field small" data-remsc="y" aria-label="What to count">
+      <option value="kills" ${state.remScatterY !== "weighted" ? "selected" : ""}>% of creatures</option>
+      <option value="weighted" ${state.remScatterY === "weighted" ? "selected" : ""}>% weighted by rarity</option></select>
+    <label class="hlabel" style="white-space:nowrap"><input type="checkbox" data-remsc="x" ${state.remScatterX ? "checked" : ""}> X spells at each X</label></span>`;
+}
+const remScatterHow = howto("One dot per counted removal effect; click one to open it. Up is better (kills more of the set), left is cheaper. Labeled dots are the best value: nothing cheaper kills as much. Hollow dots are sweepers, which also hit your own creatures. X spells have no fixed cost, so they're hidden unless you turn on “X spells at each X”: then each spell gets a dot for every X from 1 until it kills all it ever can. Ward isn't added to the mana spent here.");
 function openRem(id) {
   if (!state.prep.removal[id]) return;
   state.remSel = Number(id);
@@ -1279,6 +1375,16 @@ $("#remColorChips").addEventListener("change", (e) => {
 $("#remSearch").addEventListener("input", (e) => { state.remSearch = e.target.value; renderRemList(); });
 $("#remSortSel").value = state.remSort;
 $("#remSortSel").addEventListener("change", (e) => { state.remSort = e.target.value; store.set("remSort", state.remSort); renderRemList(); });
+document.addEventListener("change", (e) => {
+  const k = e.target.dataset && e.target.dataset.remsc;
+  if (!k) return;
+  if (k === "y") { state.remScatterY = e.target.value; store.set("remScatterY", state.remScatterY); }
+  else { state.remScatterX = e.target.checked; store.set("remScatterX", state.remScatterX); }
+  const yPos = window.scrollY;
+  if (!$("#remView").hidden) renderRemDetail();
+  if (!$("#removalView").hidden) { renderRemoval(); bindChartHover($("#removalView")); }
+  window.scrollTo(0, yPos);
+});
 $("#remShowUncounted").addEventListener("change", (e) => { state.remShowUncounted = e.target.checked; renderRemList(); });
 
 // ------------------------------------------------------------ start

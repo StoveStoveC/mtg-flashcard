@@ -158,5 +158,17 @@
   "last_updated": "2025-03-23",
   "name": "Aetherdrift",
   "released": "2025-02-14"
+ },
+ {
+  "set": "PIO",
+  "formats": [
+   "PremierDraft",
+   "TradDraft",
+   "Sealed",
+   "TradSealed"
+  ],
+  "last_updated": "2025-01-14",
+  "name": "Pioneer Masters",
+  "released": "2024-12-10"
  }
 ]
