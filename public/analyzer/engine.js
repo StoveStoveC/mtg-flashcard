@@ -896,6 +896,7 @@
     if (opp && !/\bif\b|\bunless\b/.test(t)) push("oppDraw", -(VNUM(opp[1]) || 1));
     for (const m of t.matchAll(/(?:^|[^a-z])((?:you |target player |each player )?)draws? (a|an|one|two|three|four|five|x|\d+) (?:additional )?cards?/g)) {
       if (/each player/.test(m[1])) continue;
+      if (/^ instead\b/.test(t.slice(m.index + m[0].length, m.index + m[0].length + 9))) continue; // "draw two cards instead" replaces the base draw
       if (/^ (?:for each|equal to)/.test(t.slice(m.index + m[0].length, m.index + m[0].length + 12))) continue; // handled as variable below
       if (/(?:controller|that player|its owner|opponent|they|each player) $/.test(t.slice(Math.max(0, m.index - 30), m.index + (m[0].match(/^[^a-z]?/)[0].length)))) continue;
       let n = VNUM(m[2]) || 1;

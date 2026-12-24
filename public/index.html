@@ -103,6 +103,12 @@
   .tile .bl .bt { color: var(--muted); font-size: 12px; }
   .grade { display: inline-block; vertical-align: 3px; margin-left: 10px; font-size: 15px; font-weight: 750; padding: 0 8px; border: 2px solid; border-radius: 7px; line-height: 1.5; }
   @media (max-width: 640px) { .tiles.valuerow { grid-template-columns: 1fr 1fr; } .tiles.valuerow > .tile:first-child { grid-column: 1 / -1; } }
+  .spellctl { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+  .spellctl input { flex: 1 1 220px; max-width: 360px; }
+  td.why { font-size: 12px; min-width: 200px; line-height: 1.45; }
+  @media (max-width: 640px) { #spellView .txt, #spellView .opt { display: none; } td.why { min-width: 160px; } }
+  td.why b { display: inline-block; min-width: 20px; }
+  .gradesm { font-weight: 750; margin-left: 6px; }
   .tile .vlines { margin-top: 6px; font-size: 12px; color: var(--text); line-height: 1.45; }
   .tile .vlines b { display: inline-block; min-width: 22px; font-weight: 650; }
   .tile .tnote { color: var(--faint); font-size: 11px; margin-top: 3px; }
@@ -217,6 +223,7 @@
 <div class="tabs" role="tablist">
   <button class="tab" role="tab" data-group="creatures" aria-selected="true">Creatures</button>
   <button class="tab" role="tab" data-group="removal">Removal</button>
+  <button class="tab" role="tab" data-group="spells">Other cards</button>
   <button class="tab" role="tab" data-group="method">How it works</button>
 </div>
 <div class="subbar">
@@ -280,6 +287,7 @@
 
 <section id="tableView" class="view wrap" hidden></section>
 <section id="removalView" class="view wrap" hidden></section>
+<section id="spellView" class="view wrap" hidden></section>
 <section id="methodView" class="view wrap" hidden></section>
 <footer class="wrap small muted credits">
   <p><b>Credits.</b> Win rates: <a href="https://www.17lands.com/public_datasets">17lands public datasets</a>, licensed under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Only the GIH WR figures come from 17lands; every other number on this page is calculated here and is not produced or endorsed by 17lands.
@@ -309,6 +317,9 @@ const state = {
   colors: new Set(), search: "", sort: store.get("sort", "score"),
   opts: store.get("opts", { includeSweepers: true, includePacify: true, includeSituational: true }),
   tableSort: { key: "score", dir: -1 },
+  spellSort: { key: "ca", dir: -1 },
+  spellSearch: "",
+  spellType: "all",
   scatterMetric: store.get("scatterMetric", "score"),
   chartMv: { trade: "all", removal: "all" },
   remScatterY: store.get("remScatterY", "kills"), remScatterX: store.get("remScatterX", false),
@@ -1079,6 +1090,60 @@ function renderTable() {
     <tbody>${rows.map((r) => `<tr class="click" data-card="${esc(r.cr.name)}">${cols.map((c) => { const v = c.get(r); return `<td class="${c.text ? "" : "n"}">${c.fmt ? c.fmt(v, r) : esc(v == null ? "–" : v)}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div>`;
 }
 
+// ------------------------------------------------------------ other cards tab (everything that isn't a creature or land)
+const SPELL_TYPES = ["Instant", "Sorcery", "Enchantment", "Artifact", "Planeswalker", "Battle"];
+function spellRows() {
+  if (!state.cards) return [];
+  const remByCard = new Map();
+  for (const x of state.prep.removal) if (!remByCard.has(x.card)) remByCard.set(x.card, x);
+  return state.cards.filter((c) => {
+    const t = c.faces[0].type_line;
+    return !/\bCreature\b/.test(t) && !/\bLand\b/.test(t) && !/^Basic/.test(t);
+  }).map((c) => {
+    const v = valueOf(c.name) || { cardAdv: 0, cardboard: 0, parts: [], spent: 0 };
+    const t = c.faces[0].type_line;
+    const type = SPELL_TYPES.filter((k) => new RegExp("\\b" + k + "\\b").test(t)).join(" ") || t.split(" — ")[0];
+    const rating = state.ratings && (state.ratings.byName.get(c.name) || state.ratings.byName.get(c.front));
+    const gih = rating && rating.ever_drawn_game_count >= 200 ? rating.ever_drawn_win_rate : null;
+    const isSpell = /\b(Instant|Sorcery)\b/.test(t);
+    const lines = valueLines(v, isSpell ? "spell" : "card");
+    return { c, v, type, gih, grade: gih == null ? null : gradeOf(c), rem: remByCard.get(c.name), lines };
+  });
+}
+const spellCols = [
+  { key: "cmc", label: "MV", get: (x) => x.c.cmc },
+  { key: "name", label: "Card", text: true, get: (x) => x.c.name, fmt: (v, x) => esc(v) + (x.rem ? ` <span class="tag">removal</span>` : "") },
+  { key: "type", label: "Type", text: true, get: (x) => x.type },
+  { key: "rarity", label: "Rarity", text: true, get: (x) => x.c.rarity },
+  { key: "colors", label: "Color", text: true, get: (x) => (x.c.colors || []).join("") || "C" },
+  { key: "ca", label: "Card adv.", get: (x) => x.v.cardAdv, fmt: (v) => signed(v), tip: "Card advantage from casting it once" },
+  { key: "cb", label: "Cardboard", get: (x) => x.v.cardboard, tip: "Pieces of cardboard it leaves you with" },
+  { key: "why", label: "Card advantage from", text: true, get: (x) => x.lines.map((l) => l[1]).join(", "), fmt: (_, x) => (x.lines.length ? x.lines.map(([n, t]) => `<b>${signed(n)}</b> ${esc(t)}`).join("<br>") : `<span class="muted">one card for one card</span>`) },
+  { key: "gih", label: "GIH WR", get: (x) => x.gih, fmt: (v, x) => (v == null ? "–" : pct(v, 1) + (x.grade ? ` <span class="gradesm" style="color:${GRADE_COLORS[x.grade[0]]}">${x.grade.replace("-", "−")}</span>` : "")), tip: "17lands win rate when drawn, with its letter grade" },
+  { key: "text", label: "Text", text: true, get: (x) => x.c.faces.map((f) => f.oracle_text).join(" // "), fmt: (v) => `<span class="oracle">${esc(v)}</span>` },
+];
+function renderSpells() {
+  const all = spellRows();
+  const q = state.spellSearch.trim().toLowerCase();
+  const rows = all.filter((x) => (state.spellType === "all" || x.type.split(" ").includes(state.spellType)) &&
+    (!q || x.c.name.toLowerCase().includes(q) || x.c.faces.some((f) => (f.oracle_text || "").toLowerCase().includes(q))));
+  const { key, dir } = state.spellSort;
+  const col = spellCols.find((c) => c.key === key);
+  rows.sort((a, b) => { const va = col.get(a), vb = col.get(b);
+    if (va == null && vb == null) return 0; if (va == null) return 1; if (vb == null) return -1;
+    return (col.text ? String(va).localeCompare(String(vb)) : va - vb) * dir || a.c.name.localeCompare(b.c.name); });
+  const cols = spellCols.filter((c) => c.key !== "gih" || state.ratings);
+  const types = SPELL_TYPES.filter((t) => all.some((x) => x.type.split(" ").includes(t)));
+  const body = rows.map((x) => `<tr${x.rem ? ` class="click" data-rem="${x.rem.id}"` : ""}>${cols.map((c) => { const v = c.get(x); return `<td class="${c.text ? "" : "n"}${c.key === "why" ? " why" : ""}${c.key === "text" ? " txt" : ""}${c.key === "type" || c.key === "rarity" || c.key === "cb" ? " opt" : ""}">${c.fmt ? c.fmt(v, x) : esc(v == null ? "–" : v)}</td>`; }).join("")}</tr>`).join("");
+  const focus = document.activeElement && document.activeElement.id === "spellSearch";
+  $("#spellView").innerHTML = `
+    <div class="spellctl"><input id="spellSearch" class="field" type="search" placeholder="Search name or text…" value="${esc(state.spellSearch)}" aria-label="Search other cards">
+      <select id="spellType" class="field" aria-label="Card type"><option value="all">All types</option>${types.map((t) => `<option ${t === state.spellType ? "selected" : ""}>${t}</option>`).join("")}</select></div>
+    <p class="intro">${rows.length} of ${all.length} cards that aren't creatures or lands. Click a header to sort; rows tagged “removal” open on the Removal tab.</p>
+    <div class="scroll"><table><thead><tr>${cols.map((c) => `<th data-skey="${c.key}" class="${c.text ? "" : "n"}${c.key === "text" ? " txt" : ""}${c.key === "type" || c.key === "rarity" || c.key === "cb" ? " opt" : ""}" ${c.tip ? `title="${esc(c.tip)}"` : ""} ${c.key === key ? `aria-sort="${dir > 0 ? "ascending" : "descending"}"` : ""}>${c.label}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>`;
+  if (focus) { const i = $("#spellSearch"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
+}
+
 // ------------------------------------------------------------ removal tab
 function renderRemoval() {
   const all = state.analysis.removal.slice().sort((a, b) => a.cost - b.cost || a.card.localeCompare(b.card));
@@ -1434,6 +1499,7 @@ function renderAll() {
   if (active === "removalView") renderRemoval();
   if (active === "remView") { renderRemList(); renderRemDetail(); }
   if (active === "methodView") renderMethod();
+  if (active === "spellView") renderSpells();
 }
 
 // ------------------------------------------------------------ interaction
@@ -1459,8 +1525,8 @@ function openCard(name) {
   $("#detail").scrollIntoView({ block: "start", behavior: "smooth" });
   const item = $(`#list .item[aria-current="true"]`); if (item) item.scrollIntoView({ block: "nearest" });
 }
-const VIEW_GROUP = { creatureView: "creatures", tableView: "creatures", remView: "removal", removalView: "removal", methodView: "method" };
-const lastInGroup = { creatures: "creatureView", removal: "remView", method: "methodView" };
+const VIEW_GROUP = { creatureView: "creatures", tableView: "creatures", remView: "removal", removalView: "removal", spellView: "spells", methodView: "method" };
+const lastInGroup = { creatures: "creatureView", removal: "remView", spells: "spellView", method: "methodView" };
 function selectTab(id) {
   const g = VIEW_GROUP[id]; lastInGroup[g] = id; state.view = id;
   document.querySelectorAll(".tab").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.group === g)));
@@ -1473,6 +1539,7 @@ function selectTab(id) {
   if (id === "removalView") { renderRemoval(); bindChartHover($("#removalView")); }
   if (id === "remView") { renderRemList(); renderRemDetail(); }
   if (id === "methodView") renderMethod();
+  if (id === "spellView") renderSpells();
 }
 
 document.addEventListener("click", (e) => {
@@ -1480,6 +1547,8 @@ document.addEventListener("click", (e) => {
   const segb = e.target.closest(".seg button"); if (segb) return selectTab(segb.dataset.view);
   const item = e.target.closest("#list .item"); if (item) return openCard(item.dataset.name);
   const rem = e.target.closest("[data-rem]"); if (rem) return openRem(rem.dataset.rem);
+  const sth = e.target.closest("#spellView th[data-skey]");
+  if (sth) { const k = sth.dataset.skey; const c = spellCols.find((x) => x.key === k); state.spellSort = { key: k, dir: state.spellSort.key === k ? -state.spellSort.dir : (c.text ? 1 : -1) }; return renderSpells(); }
   const th = e.target.closest("#tableView th[data-key]");
   if (th) { const k = th.dataset.key; state.tableSort = { key: k, dir: state.tableSort.key === k ? -state.tableSort.dir : (tableCols.find((c) => c.key === k).text ? 1 : -1) }; return renderTable(); }
   const row = e.target.closest("[data-card]"); if (row) return openCard(row.dataset.card);
@@ -1509,6 +1578,12 @@ document.addEventListener("change", (e) => {
   analyze();
   state.selected = state.analysis.results.find((r) => r.cr.name === name) || state.analysis.results[0];
   renderAll(); window.scrollTo(0, yPos);
+});
+document.addEventListener("input", (e) => {
+  if (e.target.id === "spellSearch") { state.spellSearch = e.target.value; renderSpells(); }
+});
+document.addEventListener("change", (e) => {
+  if (e.target.id === "spellType") { state.spellType = e.target.value; renderSpells(); }
 });
 document.addEventListener("keydown", (e) => {
   const onRem = !$("#remView").hidden;
