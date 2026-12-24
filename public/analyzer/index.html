@@ -225,6 +225,7 @@
           <option value="name">Name</option>
         </select>
       </div>
+      <label class="hlabel"><input type="checkbox" id="remOptCreatures" data-opt="includeCreatureRemoval"> Include removal on creatures (enters triggers, abilities)</label>
       <label class="hlabel"><input type="checkbox" id="remShowUncounted"> Show removal that isn't counted (fight, bounce, …)</label>
     </div>
     <div id="remList" class="list" role="listbox" aria-label="Removal"></div>
@@ -945,6 +946,7 @@ function renderRemoval() {
   const un = state.prep.unparsed.map((u) => `<tr><td class="n">${u.cmc}</td><td>${esc(u.card)}</td><td class="oracle">${esc(u.text)}</td></tr>`).join("");
   const vw = clamp($("#removalView").clientWidth - 32 - 26, 280, 1300);
   $("#removalView").innerHTML = `
+    <label class="hlabel" style="display:block;margin-bottom:10px"><input type="checkbox" data-opt="includeCreatureRemoval" ${state.opts.includeCreatureRemoval !== false ? "checked" : ""}> Include removal on creatures (enters triggers and abilities, e.g. “when this enters, it deals 2 damage”)</label>
     <div class="panel" style="margin-bottom:16px"><h3>All removal at a glance ${remScatterCtrls()}</h3>${removalScatter(null, vw)}${remScatterHow}</div>
     <p class="intro">${state.analysis.counted.length} counted removal effects. Click a row to open it. Rows tagged “not counted” (fight, bite, edict, bounce, conditional, or switched off in How it works) are shown but don't affect any numbers.</p>
     <div class="scroll"><table><thead><tr><th class="n">Cost</th><th>Card</th><th>Rarity</th><th>Color</th><th>Read as</th><th class="n">Kills</th><th>Text</th></tr></thead><tbody>${rows}</tbody></table></div>
@@ -962,6 +964,7 @@ function renderMethod() {
       <label><input type="checkbox" data-opt="includeSweepers" ${o.includeSweepers ? "checked" : ""}> Sweepers (damage or destroy all creatures)</label>
       <label><input type="checkbox" data-opt="includePacify" ${o.includePacify ? "checked" : ""}> "Can't attack or block" auras</label>
       <label><input type="checkbox" data-opt="includeSituational" ${o.includeSituational ? "checked" : ""}> Situational removal (only attacking, blocking or tapped creatures)</label>
+      <label><input type="checkbox" data-opt="includeCreatureRemoval" ${o.includeCreatureRemoval !== false ? "checked" : ""}> Removal on creatures (enters triggers and abilities, e.g. "when this enters, it deals 2 damage")</label>
     </div>
     <h2>The numbers</h2>
     <dl>
@@ -1014,7 +1017,9 @@ function computeRemovalStats() {
   }
 }
 function uncountedWhy(x) {
-  if (!state.analysis.removal.includes(x)) return "Switched off in How it works (sweepers, can't-attack-or-block auras, or situational removal).";
+  if (!state.analysis.removal.includes(x)) return /\bCreature\b/.test(x.faceType || "") && state.opts.includeCreatureRemoval === false
+    ? "It's on a creature, and removal on creatures is switched off."
+    : "Switched off in How it works (sweepers, can't-attack-or-block auras, situational removal, or removal on creatures).";
   if (x.kind === "bounce") return "It returns the creature to its owner's hand, so it doesn't kill.";
   if (x.kind === "fight" || x.kind === "bite") return "It uses one of your creatures, so what it kills depends on your board.";
   if (x.kind === "edict") return "Your opponent chooses which creature to sacrifice.";
@@ -1042,6 +1047,7 @@ function visibleRemoval() {
   });
 }
 function renderRemList() {
+  $("#remOptCreatures").checked = state.opts.includeCreatureRemoval !== false;
   const k = state.remSort;
   const rows = visibleRemoval().map((x) => ({ x, st: state.remStats.get(x.id) }))
     .sort((a, b) => remSorters[k](a.st, a.x) - remSorters[k](b.st, b.x) || a.x.cost - b.x.cost || a.x.card.localeCompare(b.x.card));
@@ -1336,13 +1342,13 @@ window.addEventListener("resize", () => {
 });
 $("#search").addEventListener("input", (e) => { state.search = e.target.value; renderList(); if (!$("#tableView").hidden) renderTable(); });
 $("#sortSel").addEventListener("change", (e) => { state.sort = e.target.value; store.set("sort", state.sort); renderList(); });
-$("#methodView").addEventListener("change", (e) => {
-  const k = e.target.dataset.opt; if (!k) return;
+document.addEventListener("change", (e) => {
+  const k = e.target.dataset && e.target.dataset.opt; if (!k || !state.analysis) return;
   state.opts[k] = e.target.checked; store.set("opts", state.opts);
-  const name = state.selected && state.selected.cr.name;
+  const name = state.selected && state.selected.cr.name, yPos = window.scrollY;
   analyze();
   state.selected = state.analysis.results.find((r) => r.cr.name === name) || state.analysis.results[0];
-  renderList(); renderDetail();
+  renderAll(); window.scrollTo(0, yPos);
 });
 document.addEventListener("keydown", (e) => {
   const onRem = !$("#remView").hidden;

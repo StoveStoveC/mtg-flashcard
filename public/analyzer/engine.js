@@ -733,10 +733,14 @@
     const includeSweepers = opts.includeSweepers !== false;
     const includePacify = opts.includePacify !== false;
     const includeSituational = opts.includeSituational !== false;
+    // Removal printed on a creature card (an enters trigger like "deals 2 damage", or an activated ability).
+    // An adventure or other face that is itself an instant or sorcery still counts.
+    const includeCreatureRemoval = opts.includeCreatureRemoval !== false;
     const { creatures } = prep;
     const removal = prep.removal.filter((r) =>
       (includeSweepers || !r.sweeper) && (includePacify || r.kind !== "pacify") &&
-      (includeSituational || !(r.filter && r.filter.situational)));
+      (includeSituational || !(r.filter && r.filter.situational)) &&
+      (includeCreatureRemoval || !/\bCreature\b/.test(r.faceType || "")));
     const counted = removal.filter((r) => !r.conditional && r.kind !== "bounce");
 
     const results = creatures.map((cr) => {
@@ -815,7 +819,7 @@
         r.pct[k] = { all: percentile(results.map(get), v), same: percentile(results.filter((o) => o.cr.cmc === r.cr.cmc).map(get), v) };
       }
     }
-    return { results, removal, counted, opts: { includeSweepers, includePacify, includeSituational } };
+    return { results, removal, counted, opts: { includeSweepers, includePacify, includeSituational, includeCreatureRemoval } };
   }
 
   // What-if edits: the user sets power/toughness and the combat/removal keywords themselves.

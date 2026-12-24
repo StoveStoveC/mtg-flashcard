@@ -247,3 +247,14 @@ test("-N/-0 auras aren't removal; printed 0 toughness is variable", () => {
   assert.equal(hydra.power, null);
   assert.equal(cr("Counters", { p: "0", t: "0", text: "This creature enters with two +1/+1 counters on it." }).toughness, 2);
 });
+
+test("removal on creatures can be switched off; instant faces of creature cards still count", () => {
+  const pinger = { name: "Pinger", front: "Pinger", cmc: 3, rarity: "common", colors: ["R"], keywords: [], faces: [{ name: "Pinger", mana_cost: "{2}{R}", type_line: "Creature — Goblin", oracle_text: "When this creature enters, it deals 2 damage to target creature.", power: "2", toughness: "2", colors: ["R"] }] };
+  const bolt = { name: "Knight // Bolt", front: "Knight", cmc: 2, rarity: "common", colors: ["R"], keywords: [], faces: [
+    { name: "Knight", mana_cost: "{1}{R}", type_line: "Creature — Human Knight", oracle_text: "", power: "2", toughness: "1", colors: ["R"] },
+    { name: "Bolt", mana_cost: "{R}", type_line: "Instant — Adventure", oracle_text: "Bolt deals 3 damage to any target.", power: null, toughness: null, colors: ["R"] }] };
+  const prep = E.prepareSet([pinger, bolt]);
+  assert.equal(E.analyzeSet(prep).counted.length, 2);
+  const off = E.analyzeSet(prep, { includeCreatureRemoval: false });
+  assert.deepEqual(off.counted.map((r) => r.face), ["Bolt"]);
+});
