@@ -101,6 +101,7 @@
   .tile .s i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
   .tile .bl { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 5px; margin-top: 4px; }
   .tile .bl .bt { color: var(--muted); font-size: 12px; }
+  .grade { display: inline-block; vertical-align: 3px; margin-left: 10px; font-size: 15px; font-weight: 750; padding: 0 8px; border: 2px solid; border-radius: 7px; line-height: 1.5; }
   .tile .tnote { color: var(--faint); font-size: 11px; margin-top: 3px; }
   .rowhead { display: block; font-size: 13px; font-weight: 600; margin: 12px 0 6px; }
   .rowhead b { white-space: nowrap; font-weight: 600; }
@@ -369,10 +370,25 @@ async function loadRatings(set, fmt) {
     const d = await r.json();
     const m = new Map();
     for (const c of d.cards) m.set(c.name, c);
-    return { format: fmt, byName: m, games: d.games };
+    // Letter grades exactly as the flash cards compute them: every card in the set with 200+ games
+    // in hand, graded by how many standard deviations its GIH WR is from the set average.
+    const pool = d.cards.filter((c) => c.ever_drawn_win_rate != null && c.ever_drawn_game_count >= 200);
+    const mean = pool.reduce((t, c) => t + c.ever_drawn_win_rate, 0) / (pool.length || 1);
+    const sd = Math.sqrt(pool.reduce((t, c) => t + (c.ever_drawn_win_rate - mean) ** 2, 0) / (pool.length || 1)) || 1;
+    const grade = new Map(pool.map((c) => [c.name, GRADE_SCALE.find(([t]) => (c.ever_drawn_win_rate - mean) / sd >= t)[1]]));
+    return { format: fmt, byName: m, games: d.games, grade, mean };
   } catch { return null; }
 }
 
+const GRADE_SCALE = [
+  [13 / 6, "A+"], [11 / 6, "A"], [9 / 6, "A-"], [7 / 6, "B+"], [5 / 6, "B"], [3 / 6, "B-"],
+  [1 / 6, "C+"], [-1 / 6, "C"], [-3 / 6, "C-"], [-5 / 6, "D+"], [-7 / 6, "D"], [-9 / 6, "D-"], [-Infinity, "F"],
+];
+const GRADE_COLORS = { A: "#3fae6a", B: "#8cc152", C: "#e6c440", D: "#e8833a", F: "#d4544d" };
+function gradeOf(cr) {
+  if (!state.ratings || !state.ratings.grade) return null;
+  return state.ratings.grade.get(cr.name) || state.ratings.grade.get(cr.front) || null;
+}
 function gihOf(cr) {
   if (!state.ratings) return null;
   const c = state.ratings.byName.get(cr.name) || state.ratings.byName.get(cr.front);
@@ -527,6 +543,9 @@ function dualTile(label, lines, tip) {
       <div class="bl">${o.q != null ? `${bandPill(o.q)}<span class="bt">${o.text || `beats ${beats(o.q)}`}</span>` : `<span class="bt">not ranked</span>`}</div></div>`;
   return `<div class="tile dual" data-tip="${esc(tip)}"><div class="k">${label}</div>${lines.map(ln).join("")}</div>`;
 }
+function gradeChip(g) {
+  return g ? `<span class="grade" style="border-color:${GRADE_COLORS[g[0]]};color:${GRADE_COLORS[g[0]]}">${g.replace("-", "−")}</span>` : "";
+}
 function fact(kicker, value, label, tip) {
   return `<div class="fact"${tip ? ` data-tip="${esc(tip)}"` : ""}><div class="fk">${kicker}</div><div class="fv">${value}</div><div class="fl">${label}</div></div>`;
 }
@@ -549,7 +568,8 @@ function renderDetail() {
 
   const P = (k, w) => (r.pct[k] ? r.pct[k][w] : null);
   const sameScore = (c) => (!c ? "–" : c.unable ? "can't" : c.n ? fmtScore(c.score) : "–");
-  const GIH_TIP = `Win rate when drawn (${state.ratings ? state.ratings.format : ""}). The only number here measured from real games.`;
+  const GIH_TIP = `Win rate when drawn (${state.ratings ? state.ratings.format : ""}). The only number here measured from real games.` +
+    (state.ratings ? ` The letter grade is worked out the same way as on the flash cards: how far its GIH WR is from the set average of ${pct(state.ratings.mean, 1)} across every card in the set (C = average, each step is a third of a standard deviation). It isn't 17lands' own grade.` : "");
   const REM_TIP = "Counted removal effects in the set that kill it. Ranked against the other creatures: 'harder to kill than 96%' means 96% of creatures die to more of the set's removal (rarity-weighted, so common removal counts more).";
   const sameTip = r.combatOk ? ` Second line: fights against the ${sameN - 1} other creatures at mana value ${cr.cmc} only, ranked among them.` : "";
   // Same-mana-value groups are small, so that line shows counts ("beats 14 of 14") instead of a percentage.
@@ -571,7 +591,7 @@ function renderDetail() {
   ].join("");
   const tilesOther = [
     rankTile("Removal that kills it", rem.pool ? nOf(rem.hits.length, rem.pool) : "–", flip(r.pct.exposure).all, REM_TIP, "all", "", "harder to kill than"),
-    state.ratings ? rankTile("17lands GIH WR", r.gih == null ? "–" : pct(r.gih, 1), r.gih == null ? null : P("gih", "all"), GIH_TIP) : "",
+    state.ratings ? rankTile("17lands GIH WR", r.gih == null ? "–" : pct(r.gih, 1) + gradeChip(gradeOf(cr)), r.gih == null ? null : P("gih", "all"), GIH_TIP) : "",
   ].join("");
   const tiles = `<div class="rowhead"><b>Combat</b> <span>${r.combatOk ? `· <i style="background:var(--other)"></i>vs all ${state.analysis.results.length} creatures · <i style="background:var(--same)"></i>vs the ${sameN} at mana value ${cr.cmc}; each ranked within that group` : ""}</span></div>${r.combatOk ? `<div class="tiles">${tilesCombat}</div>` : `<p class="muted" style="margin:0 0 4px">Variable power or toughness, so combat isn't scored. Use What if… to give it a size.</p>`}
     <div class="rowhead"><b>Removal and win rate</b> <span>· ranked among all ${state.analysis.results.length} creatures</span></div><div class="tiles">${tilesOther}</div>`;
