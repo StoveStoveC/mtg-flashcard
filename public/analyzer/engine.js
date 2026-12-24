@@ -805,6 +805,10 @@
       score: (r) => (r.combatOk ? r.all.score : null),
       attack: (r) => (r.attack ? r.attack.score : null),
       block: (r) => (r.block ? r.block.score : null),
+      // Fights against same-mana-value creatures only (ranked only within that mana value).
+      scoreSame: (r) => (r.combatOk && r.same && r.same.n ? r.same.score : null),
+      attackSame: (r) => (r.attackSame && r.attackSame.n && !r.attackSame.unable ? r.attackSame.score : null),
+      blockSame: (r) => (r.blockSame && r.blockSame.n ? r.blockSame.score : null),
       killPct: (r) => (r.combatOk ? r.all.killPct : null),
       diePct: (r) => (r.combatOk ? r.all.diePct : null),
       exposure: (r) => r.removal.exposureW,
