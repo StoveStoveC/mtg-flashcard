@@ -109,9 +109,6 @@
   .band { display: inline-block; flex: none; text-transform: uppercase; letter-spacing: .02em; text-align: center; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; background: #2b3038; color: var(--muted); }
   .band.good { background: rgba(51,140,237,.18); color: #8fc2f7; }
   .band.bad { background: rgba(231,85,85,.16); color: #f19a9a; }
-  .glance { margin: 0 0 12px; padding: 9px 12px; background: #1f232a; border-left: 3px solid var(--accent); border-radius: 6px; color: var(--text); line-height: 1.55; }
-  .glance b { font-weight: 600; }
-  .nw { white-space: nowrap; }
   .secsub { color: var(--muted); margin: -4px 0 12px; font-size: 13px; }
   .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; cursor: default; }
   .tile .k { color: var(--muted); font-size: 12px; }
@@ -494,7 +491,6 @@ const beats = (p) => `${clamp(Math.round(p * 100), 0, 99)}%`;
 // Quarter of the comparison group it falls in. Always shown as a word, never as color alone.
 const BANDS = [[0.75, "Strong", "good"], [0.5, "Above avg", ""], [0.25, "Below avg", ""], [-1, "Weak", "bad"]];
 const bandOf = (p) => (p == null ? null : BANDS.find((b) => p >= b[0]));
-const bandWord = (p) => { const b = bandOf(p); return b ? b[1] : ""; };
 const bandPill = (p) => { const b = bandOf(p); return b ? `<span class="band ${b[2]}">${b[1]}</span>` : ""; };
 const flip = (p) => (p ? { all: p.all == null ? null : 1 - p.all, same: p.same == null ? null : 1 - p.same } : {});
 const howto = (text) => `<details class="howto"><summary>How to read this</summary><p>${text}</p></details>`;
@@ -509,30 +505,6 @@ function rankTile(label, value, q, tip, cls = "all", note = "") {
 }
 function fact(kicker, value, label, tip) {
   return `<div class="fact"${tip ? ` data-tip="${esc(tip)}"` : ""}><div class="fk">${kicker}</div><div class="fv">${value}</div><div class="fl">${label}</div></div>`;
-}
-
-// One plain-English paragraph built only from the numbers on the page. Band words compare it with
-// creatures at the same mana value (top quarter = strong, bottom quarter = weak).
-function glance(r) {
-  const cr = r.cr, rem = r.removal, out = [];
-  const lw = (p) => bandWord(p).toLowerCase();
-  if (r.combatOk) {
-    const roles = (ak, bk, w) => {
-      const a = r.pct[ak] && r.pct[ak][w], b = r.pct[bk] && r.pct[bk][w];
-      const atk = r.attack && r.attack.unable ? "can't attack" : a == null ? "attacking not ranked" : `${lw(a)} attacker`;
-      const blk = !(r.block && r.block.n) ? "doesn't block" : b == null ? "blocking not ranked" : `${lw(b)} blocker`;
-      return `${atk}, ${blk}`;
-    };
-    out.push(`<b>Combat:</b> vs all creatures, ${roles("attack", "block", "all")}; vs <span class="nw">${cr.cmc}-drops</span>, ${roles("attackSame", "blockSame", "same")}.`);
-  } else out.push(`<b>Combat:</b> not computed (variable power or toughness). Use What if… to give it a size.`);
-  if (rem.pool) {
-    out.push(rem.hits.length
-      ? `<b>Removal:</b> ${rem.hits.length} of ${rem.pool} removal effects kill it; the cheapest costs ${rem.cheapest.cost} (${esc(rem.cheapest.r.card)}).`
-      : `<b>Removal:</b> none of the ${rem.pool} counted removal effects kill it.`);
-  }
-  if (state.ratings && r.gih != null) out.push(`<b>17lands:</b> ${pct(r.gih, 1)} win rate when drawn, ${lw(r.pct.gih && r.pct.gih.all)} among all creatures.`);
-  out.push(`<span class="muted">(Strong / weak = top / bottom quarter.)</span>`);
-  return `<p class="glance">${out.join(" ")}</p>`;
 }
 
 function renderDetail() {
@@ -568,7 +540,7 @@ function renderDetail() {
     rankTile("Blocking", sameScore(r.blockSame), P("blockSame", "same"), `Blocking the other creatures at mana value ${cr.cmc} only, ranked among them.`, "same"),
   ].join("");
   const tiles = `<div class="rowhead"><b><i style="background:var(--other)"></i>Vs all creatures</b> <span>· fights against all ${state.analysis.results.length}, ranked among all</span></div><div class="tiles">${tilesAll}</div>
-    <div class="rowhead"><b><i style="background:var(--same)"></i>Vs ${cr.cmc}-drops</b> <span>· fights against the ${sameN} at mana value ${cr.cmc}, ranked among them</span></div><div class="tiles">${tilesSame}</div>`;
+    ${r.combatOk ? `<div class="rowhead"><b><i style="background:var(--same)"></i>Vs ${cr.cmc}-drops</b> <span>· fights against the ${sameN} at mana value ${cr.cmc}, ranked among them</span></div><div class="tiles">${tilesSame}</div>` : ""}`;
 
   const combat = !r.combatOk ? `<p class="muted">Power or toughness is variable (*), so combat isn't computed for this card.</p>` : `
     <div class="facts3">
@@ -605,7 +577,6 @@ function renderDetail() {
         <h2 class="cardname">${esc(cr.name)}</h2>
         <div class="facts">${cr.cmc} mana · ${esc(stats)} · ${esc(cr.types.replace(/^.*?— /, "") || cr.types)} · ${esc(cr.rarity)}</div>
         ${kws.length ? `<div class="kws">${kws.map((k) => `<span class="tag">${esc(k)}</span>`).join("")}</div>` : ""}
-        ${glance(r)}
         ${editPanel(cr)}
       </div>
       <div class="htiles">${tiles}
@@ -1197,7 +1168,6 @@ function renderRemDetail() {
         <h2 class="cardname">${esc(x.card)}${x.fromOtherFace ? ` <span class="tag">${esc(x.face)}</span>` : ""}</h2>
         <div class="facts">${esc(x.costLabel || `${x.cost} mana`)} · ${esc(E.describeRemoval(x))} · ${esc((x.colors || []).join("") || "colorless")} · ${esc(x.rarity)}</div>
         <div class="kws">${tags.map((t) => `<span class="tag">${esc(t)}</span>`).join("")}</div>
-        ${st ? `<p class="glance">Kills <b>${st.kills.length} of ${st.n}</b> creatures in the set (${pct(st.killPct)}), including ${st.commons.kills} of ${st.commons.n} commons${st.misses.length ? "" : ": nothing survives it"}. ${st.kills.length ? `${st.tempo.up} of those kills are creatures that cost more than you spend. ` : ""}${st.pct.kills ? `Rated <b>${bandWord(st.pct.kills.all).toLowerCase()}</b> vs all removal in the set.` : ""}${x.x ? " X spell: the more mana, the more it kills (see the charts)." : ""}</p>` : ""}
       </div>`;
   if (!st) {
     el.innerHTML = `${head}<div class="htiles"><p class="muted">Not counted: ${esc(uncountedWhy(x))}</p></div></div>
