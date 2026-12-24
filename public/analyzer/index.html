@@ -100,7 +100,7 @@
   @media (max-width: 640px) { .tiles.four { grid-template-columns: 1fr 1fr; } }
   .tile .s i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
   .tile .bl { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 5px; margin-top: 4px; }
-  .tile .bl .bt { color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .tile .bl .bt { color: var(--muted); font-size: 12px; }
   .tile .tnote { color: var(--faint); font-size: 11px; margin-top: 3px; }
   .rowhead { display: block; font-size: 13px; font-weight: 600; margin: 12px 0 6px; }
   .rowhead b { white-space: nowrap; font-weight: 600; }
@@ -499,11 +499,11 @@ const howto = (text) => `<details class="howto"><summary>How to read this</summa
 const nOf = (n, d) => `${n}<small>/${d}</small>`;
 
 // q: share of the comparison group it beats (0..1, higher is better). cls picks the dot color.
-function rankTile(label, value, q, tip, cls = "all", note = "") {
+function rankTile(label, value, q, tip, cls = "all", note = "", phrase = "beats") {
   const has = q != null;
   return `<div class="tile" data-tip="${esc(tip)}"><div class="k">${label}</div><div class="v">${value}</div>
     <div class="mini">${has ? `<span class="rail"></span><span class="mid"></span><span class="dot ${cls}" style="left:${(q * 100).toFixed(1)}%"></span>` : ""}</div>
-    <div class="s">${has ? `<div class="bl">${bandPill(q)}<span class="bt">beats ${beats(q)}</span></div>` : "not ranked"}${note ? `<div class="tnote">${note}</div>` : ""}</div></div>`;
+    <div class="s">${has ? `<div class="bl">${bandPill(q)}<span class="bt">${phrase} ${beats(q)}</span></div>` : "not ranked"}${note ? `<div class="tnote">${note}</div>` : ""}</div></div>`;
 }
 function fact(kicker, value, label, tip) {
   return `<div class="fact"${tip ? ` data-tip="${esc(tip)}"` : ""}><div class="fk">${kicker}</div><div class="fv">${value}</div><div class="fl">${label}</div></div>`;
@@ -528,14 +528,14 @@ function renderDetail() {
   const P = (k, w) => (r.pct[k] ? r.pct[k][w] : null);
   const sameScore = (c) => (!c ? "–" : c.unable ? "can't" : c.n ? fmtScore(c.score) : "–");
   const GIH_TIP = `Win rate when drawn (${state.ratings ? state.ratings.format : ""}). The only number here measured from real games.`;
-  const REM_TIP = "Counted removal effects in the set that kill it. Ranked by rarity-weighted share; fewer is better.";
+  const REM_TIP = "Counted removal effects in the set that kill it. Ranked against the other creatures: 'harder to kill than 96%' means 96% of creatures die to more of the set's removal (rarity-weighted, so common removal counts more).";
   const tilesAll = [
     rankTile("Head-on", r.combatOk ? fmtScore(r.all.score) : "–", P("score", "all"), "One-on-one against every other creature: share it kills minus share that kill it. +100 kills everything and dies to nothing."),
     rankTile("Attacking", attackVal(r), P("attack", "all"), "Attacking into each other creature. A creature that can't block it counts as a win (flying, can't be blocked, etc.)."),
     rankTile("Blocking", r.block && r.block.n ? fmtScore(r.block.score) : "–", P("block", "all"), "Blocking each other creature. An attacker it can't block counts as a loss."),
   ].join("");
   const tilesOther = [
-    rankTile("Removal that kills it", rem.pool ? nOf(rem.hits.length, rem.pool) : "–", flip(r.pct.exposure).all, REM_TIP),
+    rankTile("Removal that kills it", rem.pool ? nOf(rem.hits.length, rem.pool) : "–", flip(r.pct.exposure).all, REM_TIP, "all", "", "harder to kill than"),
     state.ratings ? rankTile("17lands GIH WR", r.gih == null ? "–" : pct(r.gih, 1), r.gih == null ? null : P("gih", "all"), GIH_TIP) : "",
   ].join("");
   const tilesSame = [
