@@ -524,7 +524,7 @@ function dualTile(label, lines, tip) {
   const ln = (o) => `<div class="dl">
       <div class="dlh"><span class="ctx"><i class="dot ${o.cls}"></i>${esc(o.ctx)}</span><span class="dv">${o.value}</span></div>
       <div class="mini">${o.q != null ? `<span class="rail"></span><span class="mid"></span><span class="dot ${o.cls}" style="left:${(o.q * 100).toFixed(1)}%"></span>` : ""}</div>
-      <div class="bl">${o.q != null ? `${bandPill(o.q)}<span class="bt">beats ${beats(o.q)}</span>` : `<span class="bt">not ranked</span>`}</div></div>`;
+      <div class="bl">${o.q != null ? `${bandPill(o.q)}<span class="bt">${o.text || `beats ${beats(o.q)}`}</span>` : `<span class="bt">not ranked</span>`}</div></div>`;
   return `<div class="tile dual" data-tip="${esc(tip)}"><div class="k">${label}</div>${lines.map(ln).join("")}</div>`;
 }
 function fact(kicker, value, label, tip) {
@@ -552,11 +552,22 @@ function renderDetail() {
   const GIH_TIP = `Win rate when drawn (${state.ratings ? state.ratings.format : ""}). The only number here measured from real games.`;
   const REM_TIP = "Counted removal effects in the set that kill it. Ranked against the other creatures: 'harder to kill than 96%' means 96% of creatures die to more of the set's removal (rarity-weighted, so common removal counts more).";
   const sameTip = r.combatOk ? ` Second line: fights against the ${sameN - 1} other creatures at mana value ${cr.cmc} only, ranked among them.` : "";
-  const two = (allV, allQ, sameV, sameQ) => [{ ctx: "All creatures", value: allV, q: allQ, cls: "all" }].concat(r.combatOk ? [{ ctx: `${cr.cmc}-drops`, value: sameV, q: sameQ, cls: "same" }] : []);
+  // Same-mana-value groups are small, so that line shows counts ("beats 14 of 14") instead of a percentage.
+  const GET = { score: (o) => (o.combatOk && o.same && o.same.n ? o.same.score : null),
+    attack: (o) => (o.attackSame && o.attackSame.n && !o.attackSame.unable ? o.attackSame.score : null),
+    block: (o) => (o.blockSame && o.blockSame.n ? o.blockSame.score : null) };
+  const countLine = (k) => {
+    const v = GET[k](r); if (v == null) return null;
+    const others = state.analysis.results.filter((o) => o !== r && o.cr.cmc === cr.cmc).map(GET[k]).filter((x) => x != null);
+    if (!others.length) return null;
+    const below = others.filter((x) => x < v).length, tied = others.filter((x) => x === v).length;
+    return `beats ${below} of ${others.length}${tied ? ` (${tied} tied)` : ""}`;
+  };
+  const two = (allV, allQ, sameV, sameQ, k) => [{ ctx: "All creatures", value: allV, q: allQ, cls: "all" }].concat(r.combatOk ? [{ ctx: `${cr.cmc}-drops`, value: sameV, q: sameQ, cls: "same", text: countLine(k) }] : []);
   const tilesCombat = [
-    dualTile("Head-on", two(r.combatOk ? fmtScore(r.all.score) : "–", P("score", "all"), sameScore(r.same), P("scoreSame", "same")), "One-on-one against every other creature: share it kills minus share that kill it. +100 kills everything and dies to nothing." + sameTip),
-    dualTile("Attacking", two(attackVal(r), P("attack", "all"), sameScore(r.attackSame), P("attackSame", "same")), "Attacking into each other creature. A creature that can't block it counts as a win (flying, can't be blocked, etc.)." + sameTip),
-    dualTile("Blocking", two(r.block && r.block.n ? fmtScore(r.block.score) : "–", P("block", "all"), sameScore(r.blockSame), P("blockSame", "same")), "Blocking each other creature. An attacker it can't block counts as a loss." + sameTip),
+    dualTile("Head-on", two(r.combatOk ? fmtScore(r.all.score) : "–", P("score", "all"), sameScore(r.same), P("scoreSame", "same"), "score"), "One-on-one against every other creature: share it kills minus share that kill it. +100 kills everything and dies to nothing." + sameTip),
+    dualTile("Attacking", two(attackVal(r), P("attack", "all"), sameScore(r.attackSame), P("attackSame", "same"), "attack"), "Attacking into each other creature. A creature that can't block it counts as a win (flying, can't be blocked, etc.)." + sameTip),
+    dualTile("Blocking", two(r.block && r.block.n ? fmtScore(r.block.score) : "–", P("block", "all"), sameScore(r.blockSame), P("blockSame", "same"), "block"), "Blocking each other creature. An attacker it can't block counts as a loss." + sameTip),
   ].join("");
   const tilesOther = [
     rankTile("Removal that kills it", rem.pool ? nOf(rem.hits.length, rem.pool) : "–", flip(r.pct.exposure).all, REM_TIP, "all", "", "harder to kill than"),
