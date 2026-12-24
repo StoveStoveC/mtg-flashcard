@@ -1197,14 +1197,14 @@ function renderRemDetail() {
         <h2 class="cardname">${esc(x.card)}${x.fromOtherFace ? ` <span class="tag">${esc(x.face)}</span>` : ""}</h2>
         <div class="facts">${esc(x.costLabel || `${x.cost} mana`)} · ${esc(E.describeRemoval(x))} · ${esc((x.colors || []).join("") || "colorless")} · ${esc(x.rarity)}</div>
         <div class="kws">${tags.map((t) => `<span class="tag">${esc(t)}</span>`).join("")}</div>
-        ${st ? `<p class="glance">Kills <b>${st.kills.length} of ${st.n}</b> creatures in the set (${pct(st.killPct)}), including ${st.commons.kills} of ${st.commons.n} commons${st.misses.length ? "" : ": nothing survives it"}. ${st.kills.length ? `${st.tempo.up} of those kills are creatures that cost more than you spend. ` : ""}${st.pct.kills ? `Rated <b>${bandWord(st.pct.kills.all).toLowerCase()}</b> vs all removal, <b>${bandWord(st.pct.kills.same).toLowerCase()}</b> vs removal that costs ${x.cost}.` : ""}${x.x ? " X spell: the more mana, the more it kills (see the charts)." : ""}</p>` : ""}
+        ${st ? `<p class="glance">Kills <b>${st.kills.length} of ${st.n}</b> creatures in the set (${pct(st.killPct)}), including ${st.commons.kills} of ${st.commons.n} commons${st.misses.length ? "" : ": nothing survives it"}. ${st.kills.length ? `${st.tempo.up} of those kills are creatures that cost more than you spend. ` : ""}${st.pct.kills ? `Rated <b>${bandWord(st.pct.kills.all).toLowerCase()}</b> vs all removal in the set.` : ""}${x.x ? " X spell: the more mana, the more it kills (see the charts)." : ""}</p>` : ""}
       </div>`;
   if (!st) {
     el.innerHTML = `${head}<div class="htiles"><p class="muted">Not counted: ${esc(uncountedWhy(x))}</p></div></div>
       <h2 class="sec">Card text</h2><div class="oracle">${esc(x.text)}</div>`;
     bindChartHover(el); return;
   }
-  const nCounted = state.remStats.size, sameN = [...state.remStats.values()].filter((o) => o.x.cost === x.cost).length;
+  const nCounted = state.remStats.size;
   const t = st.tempo;
   const KT = `Creatures in the set it kills (${pct(st.killPct)}).${x.x ? " An X spell kills anything given enough mana: see Mana spent below." : ""}`;
   const WT = "Share of the creatures you'll actually face that it kills: commons count more than rares, roughly by how often they show up in packs.";
@@ -1214,8 +1214,7 @@ function renderRemDetail() {
     rankTile("Weighted by rarity", pct(st.weighted), st.pct.weighted[w], WT, cls),
     rankTile("Kills pricier creatures", nOf(t.up, st.kills.length), st.pct.up[w], UT, cls),
   ].join("");
-  const tiles = `<div class="rowhead"><b><i style="background:var(--other)"></i>Vs all removal</b> <span>· ranked among all ${nCounted} counted removal effects</span></div><div class="tiles">${row("all", "all")}${rankTile("Commons it kills", nOf(st.commons.kills, st.commons.n), null, "The creatures you'll see most often in Limited.")}</div>
-    <div class="rowhead"><b><i style="background:var(--same)"></i>Vs removal that costs ${x.cost}</b> <span>· ranked among those ${sameN}</span></div><div class="tiles">${row("same", "same")}</div>`;
+  const tiles = `<div class="rowhead"><b><i style="background:var(--other)"></i>Vs all removal</b> <span>· ranked among all ${nCounted} counted removal effects</span></div><div class="tiles">${row("all", "all")}${rankTile("Commons it kills", nOf(st.commons.kills, st.commons.n), null, "The creatures you'll see most often in Limited.")}</div>`;
   el.innerHTML = `${head}
       <div class="htiles">${tiles}
         <div class="legend rankkey"><span>Dot: where it ranks, further right is better · Strong / Weak = top / bottom quarter · hover a box for its definition</span></div></div>
