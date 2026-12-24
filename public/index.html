@@ -309,7 +309,7 @@ async function fetchRatings(set, format) {
   }
 }
 $("set").addEventListener("change", () => { fillFormats(); loadSet(); });
-$("format").addEventListener("change", loadSet);
+$("format").addEventListener("change", () => { store.set("format", $("format").value); loadSet(); });
 
 // Filters drawer: closed by default; remembers whether you left it open.
 function showFilters(open) {
@@ -337,7 +337,7 @@ async function loadSet() {
   const set = $("set").value.trim().toUpperCase();
   const format = $("format").value;
   if (!set) return status("Pick a set.", true);
-  store.set("set", set); store.set("format", format);
+  store.set("set", set); // the format is only remembered when picked by hand (see the format menu)
   const prebuilt = staticSets.some((x) => x.set === set && x.formats.includes(format));
   status(prebuilt ? `Loading ${set}…` : `Loading ${set}… The first load of a set downloads 17lands' game file and can take a minute or two.`);
   $("stage").hidden = true; $("nav").hidden = true; $("subbar").hidden = true; $("progress").hidden = true; $("groupNav").hidden = true;

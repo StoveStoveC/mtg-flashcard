@@ -2,11 +2,11 @@
  {
   "set": "TRK",
   "formats": [
-   "TradDraft",
+   "PremierDraftCombined",
    "PickTwoDraft",
-   "TradSealed",
+   "TradDraft",
    "SealedCombined",
-   "PremierDraftCombined"
+   "TradSealed"
   ],
   "last_updated": "2026-12-08",
   "name": "Star Trek",
@@ -16,8 +16,8 @@
   "set": "FRA",
   "formats": [
    "PremierDraft",
-   "TradDraft",
    "PickTwoDraft",
+   "TradDraft",
    "Sealed",
    "TradSealed"
   ],
@@ -29,8 +29,8 @@
   "set": "HOB",
   "formats": [
    "PremierDraft",
-   "TradDraft",
    "PickTwoDraft",
+   "TradDraft",
    "Sealed",
    "TradSealed"
   ],
@@ -42,8 +42,8 @@
   "set": "MSH",
   "formats": [
    "PremierDraft",
-   "TradDraft",
    "PickTwoDraft",
+   "TradDraft",
    "Sealed",
    "TradSealed"
   ],
@@ -98,5 +98,65 @@
   "last_updated": "2026-01-10",
   "name": "Avatar: The Last Airbender",
   "released": "2025-11-21"
+ },
+ {
+  "set": "OM1",
+  "formats": [
+   "PickTwoDraft",
+   "PickTwoTradDraft",
+   "Sealed",
+   "TradSealed"
+  ],
+  "last_updated": "2025-10-30",
+  "name": "Through the Omenpaths",
+  "released": "2025-09-23"
+ },
+ {
+  "set": "EOE",
+  "formats": [
+   "PremierDraft",
+   "TradDraft",
+   "Sealed",
+   "TradSealed"
+  ],
+  "last_updated": "2025-09-02",
+  "name": "Edge of Eternities",
+  "released": "2025-08-01"
+ },
+ {
+  "set": "FIN",
+  "formats": [
+   "PremierDraft",
+   "TradDraft",
+   "Sealed",
+   "TradSealed"
+  ],
+  "last_updated": "2025-07-18",
+  "name": "Final Fantasy",
+  "released": "2025-06-13"
+ },
+ {
+  "set": "TDM",
+  "formats": [
+   "PremierDraft",
+   "TradDraft",
+   "Sealed",
+   "TradSealed"
+  ],
+  "last_updated": "2025-05-20",
+  "name": "Tarkir: Dragonstorm",
+  "released": "2025-04-11"
+ },
+ {
+  "set": "DFT",
+  "formats": [
+   "PremierDraft",
+   "TradDraft",
+   "Sealed",
+   "TradSealed"
+  ],
+  "last_updated": "2025-03-23",
+  "name": "Aetherdrift",
+  "released": "2025-02-14"
  }
 ]

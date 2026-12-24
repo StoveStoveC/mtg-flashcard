@@ -16,6 +16,9 @@ const UA = { "User-Agent": "mtg-flashcards (personal study tool)" };
 const config = JSON.parse(fs.readFileSync(path.join(__dirname, "sets.config.json"), "utf8"));
 const force = process.argv.includes("--force");
 
+const FORMAT_ORDER = ["PremierDraft", "PremierDraftCombined", "PickTwoDraft", "TradDraft", "PickTwoTradDraft", "Sealed", "SealedCombined", "TradSealed"];
+const fmtRank = (f) => (FORMAT_ORDER.includes(f) ? FORMAT_ORDER.indexOf(f) : FORMAT_ORDER.length);
+
 async function getJson(url) {
   const r = await fetch(url, { headers: UA });
   if (!r.ok) throw new Error(`${url} responded ${r.status}`);
@@ -67,6 +70,8 @@ async function getJson(url) {
       entry.formats.push(ds.event_type);
       if (!entry.last_updated || ds.last_updated > entry.last_updated) entry.last_updated = ds.last_updated;
     }
+    // Biggest, most common formats first: the pages default to the first one when Premier Draft is missing.
+    entry.formats.sort((a, b) => fmtRank(a) - fmtRank(b));
     if (entry.formats.length) index.push(entry);
   }
 
@@ -80,6 +85,33 @@ async function getJson(url) {
   index.sort((a, b) => (b.released || b.last_updated || "").localeCompare(a.released || a.last_updated || ""));
 
   fs.writeFileSync(path.join(OUT, "index.json"), JSON.stringify(index, null, 1));
+
+  // 17lands' card list misses some sets' cards (e.g. most of OM1), which leaves them without rarity,
+  // color and type, so the flash cards hide them. Fill those from the Scryfall card file (build-cards.js).
+  let filled = 0;
+  for (const x of index) {
+    let sc = null;
+    try { sc = JSON.parse(fs.readFileSync(path.join(OUT, "cards", `${x.set}.json`), "utf8")).cards; } catch { continue; }
+    const byName = new Map();
+    for (const c of sc) { byName.set(c.name, c); byName.set(c.front, c); }
+    for (const fmt of x.formats) {
+      const file = path.join(OUT, `${x.set}_${fmt}.json`);
+      const d = JSON.parse(fs.readFileSync(file, "utf8"));
+      let changed = false;
+      for (const card of d.cards) {
+        if (card.rarity) continue;
+        const c = byName.get(card.name) || byName.get(String(card.name).split(" // ")[0]);
+        if (!c) continue;
+        card.rarity = c.rarity;
+        card.color = [...(c.color_identity || [])].sort().join("");
+        card.types = (c.faces[0].type_line || "").replace(/\s+—\s+/g, " - ");
+        if (c.img) card.url = c.img;
+        changed = true; filled++;
+      }
+      if (changed) fs.writeFileSync(file, JSON.stringify(d));
+    }
+  }
+  if (filled) console.log(`Filled card details from Scryfall for ${filled} entries.`);
   console.log(`Done: ${built} built, ${kept} unchanged, ${failed} failed.`);
   if (failed && !built && !kept) process.exit(1);
 })();

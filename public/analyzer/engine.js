@@ -35,12 +35,22 @@
   // ---------------------------------------------------------------- Scryfall -> compact card
   // Keeps only what the analysis needs, per face, so two-faced cards (adventure, prepare,
   // transform, MDFC, split) keep each face's own cost and text.
+  // Some printings carry another name than the oracle card, e.g. Through the Omenpaths (OM1) prints
+  // Spider-Man cards under Omenpaths names (Scryfall: printed_name). 17lands and Arena use the printed
+  // name, so that is the name kept here; the oracle text's self-references are renamed to match.
   function compactCard(c) {
+    const renamed = (f) => (f.printed_name && f.printed_name !== f.name ? f.printed_name : null);
+    const rename = (text, f) => {
+      const to = renamed(f);
+      if (!to || !text) return text;
+      const short = f.name.split(",")[0], shortTo = to.split(",")[0];
+      return text.split(f.name).join(to).split(short).join(shortTo);
+    };
     const faces = (c.card_faces && c.card_faces.length ? c.card_faces : [c]).map((f) => ({
-      name: f.name,
+      name: renamed(f) || f.name,
       mana_cost: f.mana_cost != null ? f.mana_cost : c.mana_cost || "",
       type_line: f.type_line || c.type_line || "",
-      oracle_text: f.oracle_text || "",
+      oracle_text: rename(f.oracle_text || "", f),
       power: f.power != null ? f.power : null,
       toughness: f.toughness != null ? f.toughness : null,
       colors: f.colors || c.colors || [],
@@ -48,7 +58,8 @@
     const img = (c.image_uris && c.image_uris.normal) ||
       (c.card_faces && c.card_faces[0].image_uris && c.card_faces[0].image_uris.normal) || null;
     return {
-      name: c.name,
+      name: c.card_faces && c.card_faces.length ? faces.map((f) => f.name).join(" // ") : faces[0].name,
+      oracle_name: renamed(c) || (c.card_faces || []).some(renamed) ? c.name : undefined,
       front: faces[0].name,
       cn: c.collector_number,
       cmc: c.cmc || 0,

@@ -1,5 +1,19 @@
 {
   "comment": "Sets to publish. Formats: \"all\" or a list such as [\"PremierDraft\", \"TradDraft\"].",
-  "sets": ["TRK", "FRA", "HOB", "MSH", "SOS", "TMT", "ECL", "TLA"],
+  "sets": [
+    "TRK",
+    "FRA",
+    "HOB",
+    "MSH",
+    "SOS",
+    "TMT",
+    "ECL",
+    "TLA",
+    "OM1",
+    "EOE",
+    "FIN",
+    "TDM",
+    "DFT"
+  ],
   "formats": "all"
 }

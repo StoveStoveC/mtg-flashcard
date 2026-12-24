@@ -29,10 +29,10 @@ jobs:
           node-version: 22
       - name: Test the set analyzer engine
         run: node --test
-      - name: Build card data from 17lands public datasets
-        run: node build.js
       - name: Build card text for the set analyzer (Scryfall)
         run: node build-cards.js
+      - name: Build card data from 17lands public datasets
+        run: node build.js
       - name: Save updated data to the repository
         run: |
           git config user.name "github-actions[bot]"
