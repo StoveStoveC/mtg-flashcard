@@ -258,3 +258,20 @@ test("removal on creatures can be switched off; instant faces of creature cards 
   const off = E.analyzeSet(prep, { includeCreatureRemoval: false });
   assert.deepEqual(off.counted.map((r) => r.face), ["Bolt"]);
 });
+
+test("card value: cardboard and card advantage", () => {
+  const v = (o) => E.cardValue(card(o.name || "X", o));
+  const draw3 = v({ type: "Sorcery", cost: "{2}{U}{U}", text: "Draw three cards." });
+  assert.equal(draw3.cardAdv, 2); assert.equal(draw3.cardboard, 3);
+  assert.equal(v({ type: "Creature — Bear", cost: "{1}{G}", p: "2", t: "2" }).cardAdv, 0);
+  const tokenMaker = v({ type: "Creature — Soldier", cost: "{2}{W}", p: "1", t: "1", text: "When this creature enters, create a 1/1 white Soldier creature token." });
+  assert.equal(tokenMaker.cardboard, 2); assert.equal(tokenMaker.cardAdv, 1);
+  assert.equal(v({ type: "Instant", cost: "{1}{B}", text: "Destroy target creature." }).cardAdv, 0);
+  assert.equal(v({ type: "Instant", cost: "{B}", text: "As an additional cost to cast this spell, sacrifice a creature.\nDestroy target creature." }).cardAdv, -1);
+  const loot = v({ type: "Instant", cost: "{U}", text: "Draw a card, then discard a card." });
+  assert.equal(loot.cardAdv, -1);
+  const pacify = v({ type: "Enchantment — Aura", cost: "{1}{W}", text: "Enchant creature\nEnchanted creature can't attack or block." });
+  assert.equal(pacify.cardAdv, 0);
+  const pinger = v({ type: "Creature — Goblin", cost: "{2}{R}", p: "2", t: "2", text: "Whenever this creature attacks, create a 1/1 red Goblin creature token." });
+  assert.equal(pinger.cardAdv, 0); assert.equal(pinger.repeatable, 1);
+});

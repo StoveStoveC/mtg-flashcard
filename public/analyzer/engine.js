@@ -859,10 +859,142 @@
     return (below + (eq - 1) / 2) / (xs.length - 1);
   }
 
+  // ---------- Card value: "cardboard" and card advantage, read from card text ----------
+  // cardboard: pieces of cardboard the card leaves you with: the card itself if it's a permanent,
+  //   plus tokens it makes and cards it draws or returns.
+  // cardAdv: net cards for you minus net cards for the opponent, from casting it once:
+  //   permanent 0 (one card in, one permanent out), instant/sorcery -1, +1 per card drawn,
+  //   creature token or Clue, card returned from the graveyard, opponent creature killed,
+  //   spell countered or card discarded by the opponent; -1 per card you sacrifice or discard to cast it.
+  // Effects that can happen more than once (whenever..., at the beginning of..., {T}: ...) count once
+  // and are listed as repeatable. Resource tokens (Treasure, Food, ...) count as cardboard, not as cards.
+  const VNUM = (w) => (w === "x" ? 2 : num(w));
+  const RESOURCE_TOKENS = /\b(treasure|food|blood|map|powerstone|gold|junk|lander|incubator|shard|fish|role|rock)\b/;
+  function sentenceKind(sent, isSpell) {
+    const t = sent.trim();
+    if (/^(whenever|at the beginning of|at end of|each time)/.test(t)) return "repeat";
+    if (/^\{[^}]*\}(?:, \{[^}]*\})*(?:,[^:]*)?:/.test(t) || /^[^.]*?\{t\}[^:.]*:/.test(t)) return "repeat";
+    if (/^when\b[^,]*\b(dies|is put into a graveyard|leaves the battlefield)/.test(t)) return "death";
+    if (/^when\b/.test(t)) return "once";
+    if (/^(this|~|equipped|enchanted)\b[^.]*\b(gets?|has|have|can't|can)\b/.test(t)) return "static";
+    return isSpell ? "once" : "static";
+  }
+  function faceValue(face, card) {
+    const parts = [];
+    const type = face.type_line || "";
+    const isPerm = !/\b(Instant|Sorcery)\b/.test(type) && !/^Land\b/.test(type) || /\bLand\b/.test(type) && false;
+    const isSpell = /\b(Instant|Sorcery)\b/.test(type);
+    let text = lc(stripReminder(face.oracle_text));
+    const add = (kind, n, sent, note) => parts.push({ kind, n, when: sentenceKind(sent, isSpell), text: sent.trim(), note });
+    // Modal spells: evaluate each bullet and keep the best (or the best two for "choose two").
+    const modal = text.match(/choose (one|two|one or more|one or both|any number)[^\n]*\n((?:\s*•[^\n]*\n?)+)/);
+    let modes = null;
+    if (modal) { modes = { pick: modal[1], list: modal[2].split("•").map((x) => x.trim()).filter(Boolean) }; text = text.replace(modal[0], "\n"); }
+    const scan = (t, out) => {
+      const sents = t.split(/\n|(?<=\.)\s+/).filter((x) => x.trim());
+      for (const sent of sents) {
+        // tokens
+        for (const m of sent.matchAll(/create (a|an|one|two|three|four|five|six|x|\d+)\b([^.]*?)tokens?\b/g)) {
+          const n = VNUM(m[1]) || 1, what = m[2];
+          const kind = /\bcreature\b/.test(what) ? "token" : /\bclue\b/.test(what) ? "clue" : RESOURCE_TOKENS.test(what) ? "resource" : /\bcopy\b|copy of/.test(what) ? "token" : "otherToken";
+          out.push({ kind, n: /for each|equal to/.test(sent) ? n : n, sent, note: /for each|equal to/.test(sent) ? "variable" : "" });
+        }
+        if (/\binvestigate\b/.test(sent)) out.push({ kind: "clue", n: (sent.match(/investigate (twice|three times)/) ? (/twice/.test(sent) ? 2 : 3) : 1), sent });
+        // draws
+        const dm = sent.match(/(?:^|[^a-z])(?:you )?draws? (a|an|one|two|three|four|five|x|\d+) cards?/);
+        const oppDraw = /(?:its controller|that player|its owner|their controller|that creature's controller|each opponent|target opponent) draws? (a|an|one|two) cards?/.exec(sent);
+        if (oppDraw) { if (!/\bif\b|\bunless\b/.test(sent)) out.push({ kind: "oppDraw", n: -(VNUM(oppDraw[1]) || 1), sent }); }
+        else if (dm && !/each player draws/.test(sent)) {
+          let n = VNUM(dm[1]) || 1;
+          const disc = sent.match(/then discard (a|one|two|three|\d+) cards?/);
+          if (disc) n -= VNUM(disc[1]) || 1;
+          if (n) out.push({ kind: "draw", n, sent, note: disc ? "draw then discard" : "" });
+        } else if (/\bdraw cards? equal to\b|draw a card for each\b/.test(sent)) out.push({ kind: "draw", n: 2, sent, note: "variable" });
+        if (/\bconnive\b|discard a card, then draw a card/.test(sent)) { /* card filtering: no net card */ }
+        // impulse draw / dig into hand
+        if (/look at the top (?:\w+) cards? of your library[^.]*\bput (?:one|a|an|that card|it|up to one)\b[^.]*into your hand/.test(sent) || /exile the top card of your library\. (?:until|you may play|you may cast)/.test(sent) || /exile the top (?:\w+ )?cards? of your library[^.]*you may (?:play|cast)/.test(sent))
+          out.push({ kind: "draw", n: 1, sent, note: "card selection into hand" });
+        // returning cards from the graveyard
+        if (/return (?:up to (?:one|two) )?(?:another )?target [^.]*cards? from your graveyard to (?:your hand|the battlefield)/.test(sent) || /return [^.]*\bcard from your graveyard to (?:your hand|the battlefield)/.test(sent))
+          out.push({ kind: "recursion", n: /up to two|two target/.test(sent) ? 2 : 1, sent });
+        // opponent discards / counterspells / edicts
+        const od = sent.match(/(?:target (?:player|opponent)|each opponent|that player) discards (a|one|two|three|x|\d+) cards?/);
+        if (od) out.push({ kind: "oppDiscard", n: VNUM(od[1]) || 1, sent });
+        if (/\bcounter target (?:[a-z ]*)spell\b/.test(sent)) out.push({ kind: "counter", n: 1, sent });
+        // additional costs
+        if (/as an additional cost to cast this spell, (?:sacrifice|exile) (a|an|another) (?:creature|artifact|permanent|nonland permanent)/.test(sent) && !/or pay|you may/.test(sent)) out.push({ kind: "cost", n: -1, sent, note: "sacrifice to cast" });
+        if (/as an additional cost to cast this spell, discard (a|one) cards?/.test(sent) && !/you may/.test(sent)) out.push({ kind: "cost", n: -1, sent, note: "discard to cast" });
+      }
+    };
+    const top = []; scan(text, top);
+    let modeParts = [];
+    if (modes) {
+      const scored = modes.list.map((m) => { const o = []; scan(m, o); return { o, v: o.reduce((t, x) => t + (["resource", "otherToken"].includes(x.kind) ? 0 : x.n), 0) }; }).sort((a, b) => b.v - a.v);
+      const take = modes.pick === "two" ? 2 : /more|both|any/.test(modes.pick) ? scored.length : 1;
+      modeParts = scored.slice(0, take).flatMap((x) => x.o);
+    }
+    for (const x of top.concat(modeParts)) add(x.kind, x.n, x.sent, x.note);
+    return { parts, isPerm, isSpell };
+  }
+  function cardValue(card) {
+    const faces = card.faces || [];
+    const isLand = faces.length && /^Land\b|\/\/ Land|^Basic Land/.test(faces[0].type_line);
+    // Which faces you get: both for adventure and prepare cards, the better one for other two-faced cards.
+    const omen = faces.some((f) => /\bOmen\b/.test(f.type_line) || /shuffle this card into its owner's library/i.test(f.oracle_text || ""));
+    const both = (card.layout === "adventure" || card.layout === "prepare") && !omen;
+    const evalFaces = (fs) => {
+      const parts = [], removal = [];
+      let perm = false;
+      for (const f of fs) {
+        const v = faceValue(f, card);
+        parts.push(...v.parts.map((p) => Object.assign(p, { face: f.name })));
+        if (v.isPerm) perm = true;
+      }
+      // opponent creatures killed, from the removal parser (bounce is tempo, not a card)
+      for (const r of parseRemovalFromCard(Object.assign({}, card, { faces: fs }))) {
+        if (r.kind === "bounce") continue;
+        const sent = lc(stripReminder(r.text || ""));
+        parts.push({ kind: "kill", n: r.sweeper ? 2 : 1, when: r.source === "activated" ? "repeat" : r.source === "trigger" ? sentenceKind(lc(stripReminder(r.text || "")), false) : "once", text: lc(stripReminder(r.text || "")).split("\n")[0], face: r.face, note: [r.sweeper ? "sweeper (counted as 2)" : "", r.temporary ? "temporary" : ""].filter(Boolean).join(", ") });
+      }
+      for (const f of fs) if (/\b(Instant|Sorcery)\b/.test(f.type_line) && /\bflashback\b|\bjump-start\b|\bharmonize\b/i.test(f.oracle_text || ""))
+        for (const p of parts.filter((q) => q.face === f.name && q.when === "once")) parts.push(Object.assign({}, p, { note: ((p.note ? p.note + ", " : "") + "second cast (flashback)") }));
+      const permCount = fs.filter((f) => !/\b(Instant|Sorcery)\b/.test(f.type_line)).length;
+      // Adventure and prepare spells are cast without using up the card, so only a lone instant/sorcery costs one.
+      // Auras, and noncreature permanents that exile something only until they leave, are used up on
+      // what they hit (they're answered with a 1-for-1 later), so they cost a card like a spell does.
+      const consumed = fs.some((f) => /\bAura\b/.test(f.type_line)) ||
+        (!fs.some((f) => /\bCreature\b/.test(f.type_line)) && parts.some((p) => p.kind === "kill" && /temporary/.test(p.note || "")));
+      return score(parts, perm, perm && !consumed ? 0 : 1, both ? permCount : perm ? 1 : 0);
+    };
+    const score = (parts, perm, spellsCast, perms) => {
+      const counted = parts.filter((p) => p.when !== "static");
+      const once = counted.filter((p) => p.when !== "repeat");
+      const repeat = counted.filter((p) => p.when === "repeat");
+      const cardsFrom = (ps) => ps.reduce((t, p) => t + (["token", "clue", "draw", "recursion", "kill", "oppDiscard", "counter", "cost", "oppDraw"].includes(p.kind) ? p.n : 0), 0);
+      const boardFrom = (ps) => ps.reduce((t, p) => t + (["token", "clue", "resource", "otherToken", "draw", "recursion"].includes(p.kind) ? p.n : 0), 0);
+      return {
+        cardboard: perms + boardFrom(once),
+        cardAdv: -spellsCast + cardsFrom(once),
+        bodies: (perm ? 1 : 0) + once.filter((p) => p.kind === "token").reduce((t, p) => t + p.n, 0),
+        repeatable: repeat.length,
+        parts: counted,
+      };
+    };
+    if (isLand && !both) return { cardboard: 1, cardAdv: 0, bodies: 0, repeatable: 0, parts: [], land: true };
+    if (both || faces.length < 2) return evalFaces(both ? faces : faces.slice(0, 1));
+    if (omen) {
+      const opts = faces.map((f) => evalFaces([f])).sort((a, b) => b.cardAdv - a.cardAdv || b.cardboard - a.cardboard);
+      return opts[0];
+    }
+    if (card.layout === "transform" || card.layout === "meld" || card.layout === "saga" || card.layout === "class") return evalFaces(faces.slice(0, 1));
+    const opts = faces.map((f) => evalFaces([f])).sort((a, b) => b.cardAdv - a.cardAdv || b.cardboard - a.cardboard);
+    return opts[0];
+  }
+
   return {
     ASSUMPTIONS, RARITY_WEIGHT, COLORS,
     compactCard, manaValueOf, readCreature, fight, canBlock,
     parseTargetPhrase, matchesFilter, describeFilter, parseRemovalFromCard, describeRemoval, removalVs,
-    prepareSet, analyzeSet, percentile, EDIT_KW, applyEdit, editOf, sameEdit,
+    prepareSet, analyzeSet, percentile, EDIT_KW, applyEdit, editOf, sameEdit, cardValue,
   };
 });
