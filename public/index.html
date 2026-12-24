@@ -102,6 +102,9 @@
   .tile .bl { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 5px; margin-top: 4px; }
   .tile .bl .bt { color: var(--muted); font-size: 12px; }
   .grade { display: inline-block; vertical-align: 3px; margin-left: 10px; font-size: 15px; font-weight: 750; padding: 0 8px; border: 2px solid; border-radius: 7px; line-height: 1.5; }
+  @media (max-width: 640px) { .tiles.valuerow { grid-template-columns: 1fr 1fr; } .tiles.valuerow > .tile:first-child { grid-column: 1 / -1; } }
+  .tile .vlines { margin-top: 6px; font-size: 12px; color: var(--text); line-height: 1.45; }
+  .tile .vlines b { display: inline-block; min-width: 22px; font-weight: 650; }
   .tile .tnote { color: var(--faint); font-size: 11px; margin-top: 3px; }
   .rowhead { display: block; font-size: 13px; font-weight: 600; margin: 12px 0 6px; }
   .rowhead b { white-space: nowrap; font-weight: 600; }
@@ -419,6 +422,8 @@ async function selectSet(set, fmt) {
   try {
     const [cards, ratings] = await Promise.all([loadCards(set), loadRatings(set, fmt)]);
     state.cards = cards;
+    state.cardByName = new Map(cards.map((c) => [c.name, c]));
+    state.valueCache = new Map();
     state.ratings = ratings;
     state.prep = E.prepareSet(cards);
     state.edits = new Map();
@@ -543,6 +548,56 @@ function dualTile(label, lines, tip) {
       <div class="bl">${o.q != null ? `${bandPill(o.q)}<span class="bt">${o.text || `beats ${beats(o.q)}`}</span>` : `<span class="bt">not ranked</span>`}</div></div>`;
   return `<div class="tile dual" data-tip="${esc(tip)}"><div class="k">${label}</div>${lines.map(ln).join("")}</div>`;
 }
+// ---------- Card value (card advantage, cardboard, stats vs mana value) ----------
+function valueOf(name) {
+  if (!state.valueCache) state.valueCache = new Map();
+  if (!state.valueCache.has(name)) { const c = state.cardByName && state.cardByName.get(name); state.valueCache.set(name, c ? E.cardValue(c) : null); }
+  return state.valueCache.get(name);
+}
+const signed = (n) => (n > 0 ? "+" : n < 0 ? "−" : "") + Math.abs(n);
+const PART_LABEL = {
+  token: (n) => `${n} creature token${n > 1 ? "s" : ""}`, clue: (n) => `${n} Clue${n > 1 ? "s" : ""} (a card later)`,
+  draw: (n) => `${n} card${n > 1 ? "s" : ""} drawn`, recursion: (n) => `${n} card${n > 1 ? "s" : ""} back from the graveyard`,
+  kill: (n) => (n > 1 ? "removes several of their creatures (counted as 2)" : "removes one of their creatures"),
+  oppDiscard: (n) => `they discard ${n} card${n > 1 ? "s" : ""}`, counter: () => "counters their spell",
+  steal: () => "takes their creature (they lose it, you gain it)", land: (n) => `${n} land card${n > 1 ? "s" : ""} from the library`,
+  killNoncreature: () => "removes an artifact or enchantment", cost: () => "a card sacrificed or discarded to cast it",
+  oppDraw: () => "they draw a card", resource: (n) => `${n} resource token${n > 1 ? "s" : ""} (Treasure, Food, …)`, otherToken: (n) => `${n} other token${n > 1 ? "s" : ""}`,
+};
+const WHEN_LABEL = { once: "", death: " when it dies", repeat: " (repeatable)" };
+const CA_KINDS = new Set(["token", "clue", "draw", "recursion", "kill", "oppDiscard", "counter", "cost", "oppDraw", "land", "steal", "killNoncreature"]);
+function valueLines(v, cardLabel) {
+  const lines = [];
+  if (v.spent) lines.push([-1, `the ${cardLabel} itself is used up`]);
+  for (const p of v.parts.filter((q) => q.when !== "repeat")) if (CA_KINDS.has(p.kind)) lines.push([p.kind === "steal" ? 2 : p.n, PART_LABEL[p.kind](Math.abs(p.n)) + WHEN_LABEL[p.when] + (/flashback/.test(p.note || "") ? " (flashback)" : "")]);
+  return lines;
+}
+function valueTiles(name, cr) {
+  const v = valueOf(name); if (!v) return "";
+  const c = state.cardByName.get(name);
+  const isSpell = c && /\b(Instant|Sorcery)\b/.test(c.faces[0].type_line);
+  const lines = valueLines(v, isSpell ? "spell" : "card");
+  const rep = v.parts.filter((p) => p.when === "repeat");
+  const caTip = "Cards you net from casting it once, minus cards the opponent nets. A creature or other permanent is 0 (one card in, one permanent out); an instant or sorcery starts at −1. Each card drawn, creature token, Clue, card returned, or opposing creature removed is +1. Repeatable effects aren't added.";
+  const ca = `<div class="tile" data-tip="${esc(caTip)}"><div class="k">Card advantage</div><div class="v">${signed(v.cardAdv)}</div>
+    <div class="vlines">${lines.length ? lines.map(([n, t]) => `<div><b>${signed(n)}</b> ${esc(t)}</div>`).join("") : `<div class="muted">one card for one card</div>`}
+    ${rep.length ? `<div class="muted">plus ${rep.map((p) => esc(PART_LABEL[p.kind](Math.abs(p.n)))).join(", ")}, repeatable (not added)</div>` : ""}</div></div>`;
+  const boardParts = [];
+  if (v.perms) boardParts.push(v.perms > 1 ? `${v.perms} permanents` : "the card itself");
+  for (const p of v.parts.filter((q) => q.when !== "repeat" && ["token", "clue", "resource", "otherToken", "draw", "recursion", "land"].includes(q.kind))) boardParts.push(PART_LABEL[p.kind](p.n) + WHEN_LABEL[p.when]);
+  const cb = `<div class="tile" data-tip="Pieces of cardboard it leaves you with: the card itself if it's a permanent, plus tokens and cards it draws or returns."><div class="k">Cardboard</div><div class="v">${v.cardboard}</div>
+    <div class="vlines">${boardParts.length ? boardParts.map((t) => `<div>${esc(t)}</div>`).join("") : `<div class="muted">nothing stays</div>`}</div></div>`;
+  let st = "";
+  if (cr) {
+    if (cr.power == null) st = `<div class="tile" data-tip="Rule of thumb: power and toughness about equal to mana value (2/2 for 2, 3/3 for 3)."><div class="k">Stats vs mana value</div><div class="v">–</div><div class="vlines"><div class="muted">variable power or toughness</div></div></div>`;
+    else {
+      const d = (cr.power + cr.toughness) / 2 - cr.cmc;
+      st = `<div class="tile" data-tip="Rule of thumb: power and toughness about equal to mana value (a 2/2 for 2, a 3/3 for 3). This is the average of power and toughness minus mana value: +1 is a 3/3 for 2, −1 is a 1/1 for 2. Counters it enters with are included."><div class="k">Stats vs mana value</div><div class="v">${d > 0 ? "+" : d < 0 ? "−" : ""}${Math.abs(d)}</div>
+        <div class="vlines"><div>${cr.power}/${cr.toughness} for ${cr.cmc}</div><div class="muted">rule of thumb: ${cr.cmc}/${cr.cmc}</div></div></div>`;
+    }
+  }
+  return `<div class="rowhead"><b>Card value</b> <span>· read from the card text</span></div><div class="tiles valuerow">${ca}${cb}${st}</div>`;
+}
 function gradeChip(g) {
   return g ? `<span class="grade" style="border-color:${GRADE_COLORS[g[0]]};color:${GRADE_COLORS[g[0]]}">${g.replace("-", "−")}</span>` : "";
 }
@@ -594,7 +649,8 @@ function renderDetail() {
     state.ratings ? rankTile("17lands GIH WR", r.gih == null ? "–" : pct(r.gih, 1) + gradeChip(gradeOf(cr)), r.gih == null ? null : P("gih", "all"), GIH_TIP) : "",
   ].join("");
   const tiles = `<div class="rowhead"><b>Combat</b> <span>${r.combatOk ? `· <i style="background:var(--other)"></i>vs all ${state.analysis.results.length} creatures · <i style="background:var(--same)"></i>vs the ${sameN} at mana value ${cr.cmc}; each ranked within that group` : ""}</span></div>${r.combatOk ? `<div class="tiles">${tilesCombat}</div>` : `<p class="muted" style="margin:0 0 4px">Variable power or toughness, so combat isn't scored. Use What if… to give it a size.</p>`}
-    <div class="rowhead"><b>Removal and win rate</b> <span>· ranked among all ${state.analysis.results.length} creatures</span></div><div class="tiles">${tilesOther}</div>`;
+    <div class="rowhead"><b>Removal and win rate</b> <span>· ranked among all ${state.analysis.results.length} creatures</span></div><div class="tiles">${tilesOther}</div>
+    ${valueTiles(cr.name, cr)}`;
 
   const combat = !r.combatOk ? `<p class="muted">Power or toughness is variable (*), so combat isn't computed for this card.</p>` : `
     <div class="facts3">
@@ -1005,6 +1061,8 @@ const tableCols = [
   { key: "rem", label: "Cheapest answer", get: (r) => (r.removal.cheapest ? r.removal.cheapest.cost : 99), fmt: (v, r) => (r.removal.cheapest ? `<span title="${esc(r.removal.cheapest.r.card)}">${v}</span>` : "none"), tip: "Mana for the cheapest removal that kills it" },
   { key: "hits", label: "Removal kills", get: (r) => r.removal.hits.length, fmt: (v, r) => `${v}/${r.removal.pool}`, tip: "Counted removal effects that kill it" },
   { key: "tc", label: "Cheaper removal", get: (r) => r.removal.tempo.cheaper, fmt: (v, r) => `${v}/${r.removal.pool}`, tip: "Removal that kills it for less mana than its mana value" },
+  { key: "ca", label: "Card adv.", get: (r) => { const v = valueOf(r.cr.name); return v ? v.cardAdv : null; }, fmt: (v) => (v == null ? "–" : signed(v)), tip: "Card advantage from casting it once (read from its text)" },
+  { key: "svm", label: "Stats vs MV", get: (r) => (r.cr.power == null ? null : (r.cr.power + r.cr.toughness) / 2 - r.cr.cmc), fmt: (v) => (v == null ? "–" : (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v)), tip: "Average of power and toughness minus mana value (rule of thumb: a 2/2 for 2 is 0)" },
   { key: "gih", label: "GIH WR", get: (r) => r.gih, fmt: (v) => pct(v, 1), tip: "17lands win rate when drawn" },
 ];
 function renderTable() {
@@ -1030,7 +1088,7 @@ function renderRemoval() {
     const n = counted.has(x) ? creatures.filter((r) => E.removalVs(x, r.cr).kills).length : null;
     return `<tr class="click" data-rem="${x.id}"><td class="n">${x.cost}</td><td>${esc(x.card)}${x.fromOtherFace ? ` <span class="tag">${esc(x.face)}</span>` : ""}</td><td>${esc(x.rarity)}</td><td>${esc(x.colors.join("") || "C")}</td>
       <td>${esc(E.describeRemoval(x))}${!counted.has(x) ? ` <span class="tag">not counted</span>` : ""}</td>
-      <td class="n" title="Creatures in the set it kills">${n == null ? "–" : `${n}/${creatures.length}`}</td><td class="oracle">${esc(x.text)}</td></tr>`;
+      <td class="n" title="Creatures in the set it kills">${n == null ? "–" : `${n}/${creatures.length}`}</td><td class="n" title="Card advantage from casting it once">${(() => { const v = valueOf(x.card); return v ? signed(v.cardAdv) : "–"; })()}</td><td class="oracle">${esc(x.text)}</td></tr>`;
   }).join("");
   const un = state.prep.unparsed.map((u) => `<tr><td class="n">${u.cmc}</td><td>${esc(u.card)}</td><td class="oracle">${esc(u.text)}</td></tr>`).join("");
   const vw = clamp($("#removalView").clientWidth - 32 - 26, 280, 1300);
@@ -1038,7 +1096,7 @@ function renderRemoval() {
     <label class="hlabel" style="display:block;margin-bottom:10px"><input type="checkbox" data-opt="includeCreatureRemoval" ${state.opts.includeCreatureRemoval !== false ? "checked" : ""}> Include removal on creatures (enters triggers and abilities, e.g. “when this enters, it deals 2 damage”)</label>
     <div class="panel" style="margin-bottom:16px"><h3>All removal at a glance ${remScatterCtrls()}</h3>${removalScatter(null, vw)}${remScatterHow}</div>
     <p class="intro">${state.analysis.counted.length} counted removal effects. Click a row to open it. Rows tagged “not counted” (fight, bite, edict, bounce, conditional, or switched off in How it works) are shown but don't affect any numbers.</p>
-    <div class="scroll"><table><thead><tr><th class="n">Cost</th><th>Card</th><th>Rarity</th><th>Color</th><th>Read as</th><th class="n">Kills</th><th>Text</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="scroll"><table><thead><tr><th class="n">Cost</th><th>Card</th><th>Rarity</th><th>Color</th><th>Read as</th><th class="n">Kills</th><th class="n" title="Card advantage from casting it once">Card adv.</th><th>Text</th></tr></thead><tbody>${rows}</tbody></table></div>
     <details style="margin-top:14px"><summary>Removal-like text the parser skipped (${state.prep.unparsed.length})</summary>
     <p class="intro">Many are correct to skip (they hit your own creatures, artifacts, or graveyards). The rest are parser gaps.</p>
     ${un ? `<div class="scroll"><table><thead><tr><th class="n">MV</th><th>Card</th><th>Text</th></tr></thead><tbody>${un}</tbody></table></div>` : `<p class="muted">None.</p>`}</details>`;
@@ -1063,6 +1121,9 @@ function renderMethod() {
       <dt>Trades down / trades up</dt><dd>Cheaper creatures that kill it, and pricier creatures it kills, whether or not it also dies.</dd>
       <dt>Removal that kills it</dt><dd>Counted removal effects that kill it after restrictions, toughness, hexproof, ward and indestructible. Its rank weights cards by rarity (common 10, uncommon 3, rare 0.7, mythic 0.15), an estimate of how often each is opened.</dd>
       <dt>Tempo</dt><dd>Mana spent to kill it (X and ward included) compared with its own mana value.</dd>
+      <dt>Card advantage</dt><dd>Cards you net from casting it once, minus cards the opponent nets. A permanent is 0; an instant, sorcery or Aura starts at −1 because it's used up. +1 for each card drawn, creature token, Clue, card returned from the graveyard, opposing creature removed, spell countered or card the opponent discards; −1 for a card you sacrifice or discard to cast it. Adventure and prepare cards count both halves; other two-faced cards count their better side. Repeatable effects ("whenever…", "{T}: …") are listed but not added. Across 14 sets it lines up with GIH WR more than any combat number here (rank correlation about +0.19, positive in every set).</dd>
+      <dt>Cardboard</dt><dd>Pieces of cardboard it leaves you with: the card itself if it's a permanent, plus tokens (Treasure and the like included) and cards drawn or returned.</dd>
+      <dt>Stats vs mana value</dt><dd>Average of power and toughness minus mana value. The rule of thumb is a 1/1 for 1, 2/2 for 2, 3/3 for 3: 0 is on the curve, +1 is a 3/3 for 2, −1 is a 1/1 for 2.</dd>
       <dt>Top X%</dt><dd>Its rank among all creatures, and among creatures with the same mana value. Ties count half.</dd>
       <dt>17lands GIH WR</dt><dd>Win rate in games where the card was drawn, from 17lands public data. Shown with 200+ games.</dd>
     </dl>
@@ -1238,7 +1299,8 @@ function renderRemDetail() {
     rankTile("Weighted by rarity", pct(st.weighted), st.pct.weighted[w], WT, cls),
     rankTile("Kills pricier creatures", nOf(t.up, st.kills.length), st.pct.up[w], UT, cls),
   ].join("");
-  const tiles = `<div class="rowhead"><b><i style="background:var(--other)"></i>Vs all removal</b> <span>· ranked among all ${nCounted} counted removal effects</span></div><div class="tiles four">${row("all", "all")}${rankTile("Commons it kills", nOf(st.commons.kills, st.commons.n), null, "The creatures you'll see most often in Limited.")}</div>`;
+  const tiles = `<div class="rowhead"><b><i style="background:var(--other)"></i>Vs all removal</b> <span>· ranked among all ${nCounted} counted removal effects</span></div><div class="tiles four">${row("all", "all")}${rankTile("Commons it kills", nOf(st.commons.kills, st.commons.n), null, "The creatures you'll see most often in Limited.")}</div>
+    ${valueTiles(x.card, null)}`;
   el.innerHTML = `${head}
       <div class="htiles">${tiles}
         <div class="legend rankkey"><span>Dot: where it ranks, further right is better · Strong / Weak = top / bottom quarter · hover a box for its definition</span></div></div>

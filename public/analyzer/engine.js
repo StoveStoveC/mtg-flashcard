@@ -896,6 +896,7 @@
     if (opp && !/\bif\b|\bunless\b/.test(t)) push("oppDraw", -(VNUM(opp[1]) || 1));
     for (const m of t.matchAll(/(?:^|[^a-z])((?:you |target player |each player )?)draws? (a|an|one|two|three|four|five|x|\d+) (?:additional )?cards?/g)) {
       if (/each player/.test(m[1])) continue;
+      if (/^ (?:for each|equal to)/.test(t.slice(m.index + m[0].length, m.index + m[0].length + 12))) continue; // handled as variable below
       if (/(?:controller|that player|its owner|opponent|they|each player) $/.test(t.slice(Math.max(0, m.index - 30), m.index + (m[0].match(/^[^a-z]?/)[0].length)))) continue;
       let n = VNUM(m[2]) || 1;
       const after = t.slice(m.index, m.index + 80), disc = after.match(/then discard (a|one|two|three|\d+) cards?/);
@@ -941,9 +942,13 @@
         const modes = [];
         while (i + 1 < lines.length && lines[i + 1].startsWith("•")) modes.push(lines[++i].replace(/^•\s*/, ""));
         const pre = []; scanAbility(line.replace(/choose .*$/, ""), pre);
-        const scored = modes.map((m) => { const o = []; scanAbility(m, o); return { o, v: o.reduce((t, x) => t + (["resource", "otherToken"].includes(x.kind) ? 0 : x.n), 0) }; }).sort((a, b) => b.v - a.v);
+        const scored = modes.map((m) => { const o = []; scanAbility(m, o);
+          if (/deals? \d+ damage to (?:target|any target|up to one target)|destroy (?:up to one )?target (?:creature|nonland permanent)|exile (?:up to one )?target (?:creature|nonland permanent)|target creature gets -\d+\/-\d+|sacrifices? a (?:creature|nonland permanent)/.test(m) && !o.some((x) => x.kind === "killText"))
+            o.push({ kind: "modeKill", n: 1, note: "" });
+          return { o, v: o.reduce((t, x) => t + (["resource", "otherToken"].includes(x.kind) ? 0 : x.n), 0) }; }).sort((a, b) => b.v - a.v);
         const take = header[1] === "two" ? 2 : /more|both|any/.test(header[1]) ? scored.length : 1;
-        for (const x of pre.concat(scored.slice(0, take).flatMap((y) => y.o))) parts.push({ kind: x.kind, n: x.n, when, text: line + " …", note: x.note });
+        for (const x of pre.concat(scored.slice(0, take).flatMap((y) => y.o))) parts.push({ kind: x.kind === "killText" ? "modeKill" : x.kind, n: x.n, when, text: line + " …", note: x.note });
+        parts.push({ kind: "modalText", n: 0, when: "static", text: modes.join("\n") });
         continue;
       }
       const o = []; scanAbility(line, o);
@@ -956,7 +961,8 @@
     const isLand = faces.length && /^Land\b|\/\/ Land|^Basic Land/.test(faces[0].type_line);
     // Which faces you get: both for adventure and prepare cards, the better one for other two-faced cards.
     const omen = faces.some((f) => /\bOmen\b/.test(f.type_line) || /shuffle this card into its owner's library/i.test(f.oracle_text || ""));
-    const both = (card.layout === "adventure" || card.layout === "prepare") && !omen;
+    // Prepare cards give you the spell only if the creature "enters prepared"; otherwise it's conditional.
+    const both = (card.layout === "adventure" || card.layout === "prepare" && /enters prepared/i.test(faces[0].oracle_text || "")) && !omen;
     const evalFaces = (fs) => {
       const parts = [], removal = [];
       let perm = false;
@@ -971,6 +977,14 @@
         const sent = lc(stripReminder(r.text || ""));
         parts.push({ kind: "kill", n: r.sweeper ? 2 : 1, when: r.source === "activated" ? "repeat" : r.source === "trigger" ? sentenceKind(lc(stripReminder(r.text || "")), false) : "once", text: lc(stripReminder(r.text || "")).split("\n")[0], face: r.face, note: [r.sweeper ? "sweeper (counted as 2)" : "", r.temporary ? "temporary" : ""].filter(Boolean).join(", ") });
       }
+      // Removal inside a modal choice was already weighed against the other modes.
+      const modalText = parts.filter((q) => q.kind === "modalText").map((q) => q.text).join("\n");
+      for (let i = parts.length - 1; i >= 0; i--) {
+        const q = parts[i];
+        if (q.kind === "kill" && modalText && q.text && modalText.includes(q.text.replace(/\.$/, "").slice(0, 40))) parts.splice(i, 1);
+        else if (q.kind === "modalText") parts.splice(i, 1);
+      }
+      for (const q of parts) if (q.kind === "modeKill") q.kind = "kill";
       // Text-level removal only counts where the removal parser found nothing on that face.
       for (const p of parts.filter((q) => q.kind === "killText")) {
         if (parts.some((q) => q.kind === "kill" && q.face === p.face)) p.kind = "dup";
@@ -999,6 +1013,8 @@
         bodies: (perm ? 1 : 0) + once.filter((p) => p.kind === "token").reduce((t, p) => t + p.n, 0),
         repeatable: repeat.length,
         parts: counted,
+        spent: spellsCast, // 1 when casting it uses up the card (instant, sorcery, aura), else 0
+        perms,             // permanents the card itself leaves (1, or 2 for an adventure/prepare card's faces)
       };
     };
     if (isLand && !both) return { cardboard: 1, cardAdv: 0, bodies: 0, repeatable: 0, parts: [], land: true };
@@ -1007,7 +1023,7 @@
       const opts = faces.map((f) => evalFaces([f])).sort((a, b) => b.cardAdv - a.cardAdv || b.cardboard - a.cardboard);
       return opts[0];
     }
-    if (card.layout === "transform" || card.layout === "meld" || card.layout === "saga" || card.layout === "class") return evalFaces(faces.slice(0, 1));
+    if (["transform", "meld", "saga", "class", "prepare"].includes(card.layout)) return evalFaces(faces.slice(0, 1));
     const opts = faces.map((f) => evalFaces([f])).sort((a, b) => b.cardAdv - a.cardAdv || b.cardboard - a.cardboard);
     return opts[0];
   }
