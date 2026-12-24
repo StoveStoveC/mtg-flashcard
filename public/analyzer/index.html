@@ -95,7 +95,9 @@
     border-radius: 10px; padding: 8px 12px; margin: 0 0 12px; font-size: 13px; }
   .editbar b { color: #ffe7b8; }
   .item .ed { color: #e7b65a; }
-  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(162px, 1fr)); gap: 8px; }
+  .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; max-width: 720px; }
+  .tiles.four { grid-template-columns: repeat(4, minmax(0, 1fr)); max-width: 940px; }
+  @media (max-width: 640px) { .tiles.four { grid-template-columns: 1fr 1fr; } }
   .tile .s i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
   .tile .bl { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 5px; margin-top: 4px; }
   .tile .bl .bt { color: var(--muted); font-size: 12px; white-space: nowrap; }
@@ -531,6 +533,8 @@ function renderDetail() {
     rankTile("Head-on", r.combatOk ? fmtScore(r.all.score) : "–", P("score", "all"), "One-on-one against every other creature: share it kills minus share that kill it. +100 kills everything and dies to nothing."),
     rankTile("Attacking", attackVal(r), P("attack", "all"), "Attacking into each other creature. A creature that can't block it counts as a win (flying, can't be blocked, etc.)."),
     rankTile("Blocking", r.block && r.block.n ? fmtScore(r.block.score) : "–", P("block", "all"), "Blocking each other creature. An attacker it can't block counts as a loss."),
+  ].join("");
+  const tilesOther = [
     rankTile("Removal that kills it", rem.pool ? nOf(rem.hits.length, rem.pool) : "–", flip(r.pct.exposure).all, REM_TIP),
     state.ratings ? rankTile("17lands GIH WR", r.gih == null ? "–" : pct(r.gih, 1), r.gih == null ? null : P("gih", "all"), GIH_TIP) : "",
   ].join("");
@@ -540,7 +544,8 @@ function renderDetail() {
     rankTile("Blocking", sameScore(r.blockSame), P("blockSame", "same"), `Blocking the other creatures at mana value ${cr.cmc} only, ranked among them.`, "same"),
   ].join("");
   const tiles = `<div class="rowhead"><b><i style="background:var(--other)"></i>Vs all creatures</b> <span>· fights against all ${state.analysis.results.length}, ranked among all</span></div><div class="tiles">${tilesAll}</div>
-    ${r.combatOk ? `<div class="rowhead"><b><i style="background:var(--same)"></i>Vs ${cr.cmc}-drops</b> <span>· fights against the ${sameN} at mana value ${cr.cmc}, ranked among them</span></div><div class="tiles">${tilesSame}</div>` : ""}`;
+    ${r.combatOk ? `<div class="rowhead"><b><i style="background:var(--same)"></i>Vs ${cr.cmc}-drops</b> <span>· fights against the ${sameN} at mana value ${cr.cmc}, ranked among them</span></div><div class="tiles">${tilesSame}</div>` : ""}
+    <div class="rowhead"><b><i style="background:var(--other)"></i>Removal and win rate</b> <span>· ranked among all ${state.analysis.results.length} creatures</span></div><div class="tiles">${tilesOther}</div>`;
 
   const combat = !r.combatOk ? `<p class="muted">Power or toughness is variable (*), so combat isn't computed for this card.</p>` : `
     <div class="facts3">
@@ -1184,7 +1189,7 @@ function renderRemDetail() {
     rankTile("Weighted by rarity", pct(st.weighted), st.pct.weighted[w], WT, cls),
     rankTile("Kills pricier creatures", nOf(t.up, st.kills.length), st.pct.up[w], UT, cls),
   ].join("");
-  const tiles = `<div class="rowhead"><b><i style="background:var(--other)"></i>Vs all removal</b> <span>· ranked among all ${nCounted} counted removal effects</span></div><div class="tiles">${row("all", "all")}${rankTile("Commons it kills", nOf(st.commons.kills, st.commons.n), null, "The creatures you'll see most often in Limited.")}</div>`;
+  const tiles = `<div class="rowhead"><b><i style="background:var(--other)"></i>Vs all removal</b> <span>· ranked among all ${nCounted} counted removal effects</span></div><div class="tiles four">${row("all", "all")}${rankTile("Commons it kills", nOf(st.commons.kills, st.commons.n), null, "The creatures you'll see most often in Limited.")}</div>`;
   el.innerHTML = `${head}
       <div class="htiles">${tiles}
         <div class="legend rankkey"><span>Dot: where it ranks, further right is better · Strong / Weak = top / bottom quarter · hover a box for its definition</span></div></div>
