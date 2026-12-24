@@ -30,11 +30,18 @@
   .btn:hover, .field:hover { border-color: #444a56; }
   .spacer { flex: 1; }
   .hlabel { color: var(--muted); font-size: 12px; }
+  .fmtgrp { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
   .tabs { display: flex; gap: 2px; padding: 0 12px; border-bottom: 1px solid var(--line); background: var(--panel); overflow-x: auto; scrollbar-width: none; }
   .tab { padding: 9px 12px; border: none; border-bottom: 2px solid transparent; cursor: pointer; color: var(--muted); background: none; white-space: nowrap; }
   .tab:hover { color: var(--text); }
   .tab[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
-  #status { padding: 6px 16px; color: var(--faint); font-size: 12px; min-height: 18px; }
+  .subbar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; padding: 8px 16px 2px; }
+  .seg { display: inline-flex; background: #20242b; border: 1px solid var(--line); border-radius: 9px; padding: 2px; }
+  .seg[hidden] { display: none; }
+  .seg button { border: none; background: none; padding: 4px 12px; border-radius: 7px; cursor: pointer; color: var(--muted); font-size: 13px; white-space: nowrap; }
+  .seg button:hover { color: var(--text); }
+  .seg button[aria-pressed="true"] { background: #323844; color: var(--text); }
+  #status { color: var(--faint); font-size: 12px; min-height: 18px; flex: 1 1 260px; }
   #status.error { color: var(--lose); font-size: 14px; }
   .view[hidden] { display: none !important; }
   .muted { color: var(--muted); }
@@ -90,7 +97,14 @@
   .item .ed { color: #e7b65a; }
   .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
   .tile .s i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
-  .tile .s span { white-space: nowrap; margin-right: 8px; }
+  .tile .s span { display: block; white-space: nowrap; }
+  .tile .k { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+  .band { display: inline-block; flex: none; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; background: #2b3038; color: var(--muted); }
+  .band.good { background: rgba(51,140,237,.18); color: #8fc2f7; }
+  .band.bad { background: rgba(231,85,85,.16); color: #f19a9a; }
+  .glance { margin: 0 0 12px; padding: 9px 12px; background: #1f232a; border-left: 3px solid var(--accent); border-radius: 6px; color: var(--text); line-height: 1.55; }
+  .glance b { font-weight: 600; }
+  .secsub { color: var(--muted); margin: -4px 0 12px; font-size: 13px; }
   .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; cursor: default; }
   .tile .k { color: var(--muted); font-size: 12px; }
   .tile .v { font-size: 24px; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1.2; margin-top: 2px; }
@@ -171,18 +185,24 @@
 <header>
   <h1 class="sr">Set Analyzer</h1>
   <select id="setSel" class="field" aria-label="Set"></select>
-  <span class="hlabel">Win rates</span>
-  <select id="fmtSel" class="field" aria-label="17lands win-rate format"></select>
+  <span class="fmtgrp"><span class="hlabel">Win rates</span>
+  <select id="fmtSel" class="field" aria-label="17lands win-rate format"></select></span>
   <span class="spacer"></span>
 </header>
 <div class="tabs" role="tablist">
-  <button class="tab" role="tab" data-view="creatureView" aria-selected="true">Creature</button>
-  <button class="tab" role="tab" data-view="tableView">All creatures</button>
-  <button class="tab" role="tab" data-view="remView">Removal spell</button>
-  <button class="tab" role="tab" data-view="removalView">All removal</button>
-  <button class="tab" role="tab" data-view="methodView">How it works</button>
+  <button class="tab" role="tab" data-group="creatures" aria-selected="true">Creatures</button>
+  <button class="tab" role="tab" data-group="removal">Removal</button>
+  <button class="tab" role="tab" data-group="method">How it works</button>
 </div>
-<div id="status"></div>
+<div class="subbar">
+  <div class="seg" data-for="creatures" role="group" aria-label="Creature view">
+    <button data-view="creatureView" aria-pressed="true">One creature</button><button data-view="tableView" aria-pressed="false">All creatures</button>
+  </div>
+  <div class="seg" data-for="removal" role="group" aria-label="Removal view" hidden>
+    <button data-view="remView" aria-pressed="true">One spell</button><button data-view="removalView" aria-pressed="false">All removal</button>
+  </div>
+  <div id="status"></div>
+</div>
 
 <section id="creatureView" class="view mdview">
   <div id="listPane" class="listPane">
@@ -462,20 +482,48 @@ function measureCharts(el = $("#detail")) {
   CW = clamp(Math.floor((window.innerWidth > 1100 ? (dw - 16) / 2 : dw) - 26), 280, 760);
   FW = clamp(Math.floor(dw - 26), 280, 1300);
 }
-const topPct = (p) => (p == null ? "–" : `Top ${clamp(Math.round((1 - p) * 100), 1, 100)}%`);
+const beats = (p) => `${clamp(Math.round(p * 100), 0, 99)}%`;
+// Quarter of the comparison group it falls in. Always shown as a word, never as color alone.
+const BANDS = [[0.75, "Strong", "good"], [0.5, "Above avg", ""], [0.25, "Below avg", ""], [-1, "Weak", "bad"]];
+const bandOf = (p) => (p == null ? null : BANDS.find((b) => p >= b[0]));
+const bandWord = (p) => { const b = bandOf(p); return b ? b[1] : ""; };
+const bandPill = (p) => { const b = bandOf(p); return b ? `<span class="band ${b[2]}">${b[1]}</span>` : ""; };
 const flip = (p) => (p ? { all: p.all == null ? null : 1 - p.all, same: p.same == null ? null : 1 - p.same } : {});
 const howto = (text) => `<details class="howto"><summary>How to read this</summary><p>${text}</p></details>`;
 const nOf = (n, d) => `${n}<small>/${d}</small>`;
 
-function rankTile(label, value, p, tip) {
+// p.all / p.same: share of the group it beats (0..1, higher is better). sameLabel names the same-cost group.
+function rankTile(label, value, p, tip, sameLabel = "same cost") {
   const dot = (x, cls) => (x == null ? "" : `<span class="dot ${cls}" style="left:${(x * 100).toFixed(1)}%"></span>`);
   const has = p && p.all != null;
-  return `<div class="tile" data-tip="${esc(tip)}"><div class="k">${label}</div><div class="v">${value}</div>
+  const main = has ? (p.same != null ? p.same : p.all) : null;
+  return `<div class="tile" data-tip="${esc(tip)}"><div class="k">${label}${bandPill(main)}</div><div class="v">${value}</div>
     <div class="mini">${has ? `<span class="rail"></span><span class="mid"></span>${dot(p.all, "all")}${dot(p.same, "same")}` : ""}</div>
-    <div class="s">${has ? `<span><i style="background:var(--other)"></i>${topPct(p.all)}</span>${p.same != null ? `<span><i style="background:var(--same)"></i>${topPct(p.same)}</span>` : ""}` : "not ranked"}</div></div>`;
+    <div class="s">${has ? `${p.same != null ? `<span><i style="background:var(--same)"></i>beats ${beats(p.same)} at ${sameLabel}</span>` : ""}<span><i style="background:var(--other)"></i>beats ${beats(p.all)} of all</span>` : "not ranked"}</div></div>`;
 }
 function fact(kicker, value, label, tip) {
   return `<div class="fact"${tip ? ` data-tip="${esc(tip)}"` : ""}><div class="fk">${kicker}</div><div class="fv">${value}</div><div class="fl">${label}</div></div>`;
+}
+
+// One plain-English paragraph built only from the numbers on the page. Band words compare it with
+// creatures at the same mana value (top quarter = strong, bottom quarter = weak).
+function glance(r) {
+  const cr = r.cr, rem = r.removal, out = [];
+  const same = (k) => (r.pct[k] ? r.pct[k].same : null);
+  const lw = (p) => bandWord(p).toLowerCase();
+  if (r.combatOk) {
+    const atk = r.attack && r.attack.unable ? "can't attack" : `${lw(same("attack"))} attacker`;
+    const blk = r.block && r.block.n ? `${lw(same("block"))} blocker` : "doesn't block";
+    out.push(`<b>Combat</b>, compared with the other creatures at mana value ${cr.cmc}: ${atk}, ${blk}.`);
+  } else out.push(`<b>Combat:</b> not computed (variable power or toughness). Use What if… to give it a size.`);
+  if (rem.pool) {
+    out.push(rem.hits.length
+      ? `<b>Removal:</b> ${rem.hits.length} of ${rem.pool} removal effects kill it; the cheapest costs ${rem.cheapest.cost} (${esc(rem.cheapest.r.card)}).`
+      : `<b>Removal:</b> none of the ${rem.pool} counted removal effects kill it.`);
+  }
+  if (state.ratings && r.gih != null) out.push(`<b>17lands:</b> ${pct(r.gih, 1)} win rate when drawn, ${lw(r.pct.gih && r.pct.gih.same)} for its mana value.`);
+  out.push(`<span class="muted">(Strong / weak = top / bottom quarter.)</span>`);
+  return `<p class="glance">${out.join(" ")}</p>`;
 }
 
 function renderDetail() {
@@ -493,18 +541,19 @@ function renderDetail() {
   const stats = cr.edited ? `${cr.power}/${cr.toughness} (edited)` : cr.power == null ? `${cr.printed} (variable)` : `${cr.power}/${cr.toughness}` +
     (cr.counters || anthem ? ` (printed ${cr.printed}${cr.counters ? ` + ${cr.counters} counter${cr.counters > 1 ? "s" : ""}` : ""}${anthem ? " + its own anthem" : ""})` : "");
   const kws = kwList(cr);
+  const mvLabel = `MV ${cr.cmc}`;
 
   const tiles = [
     rankTile("Head-on", r.combatOk ? fmtScore(r.all.score) : "–", r.pct.score,
-      "One-on-one against every other creature: share it kills minus share that kill it. +100 kills everything and dies to nothing."),
+      "One-on-one against every other creature: share it kills minus share that kill it. +100 kills everything and dies to nothing.", mvLabel),
     rankTile("Attacking", attackVal(r), r.pct.attack,
-      "Attacking into each other creature. A creature that can't block it counts as a win (flying, can't be blocked, etc.)."),
+      "Attacking into each other creature. A creature that can't block it counts as a win (flying, can't be blocked, etc.).", mvLabel),
     rankTile("Blocking", r.block && r.block.n ? fmtScore(r.block.score) : "–", r.pct.block,
-      "Blocking each other creature. An attacker it can't block counts as a loss."),
+      "Blocking each other creature. An attacker it can't block counts as a loss.", mvLabel),
     rankTile("Removal that kills it", rem.pool ? nOf(rem.hits.length, rem.pool) : "–", flip(r.pct.exposure),
-      "Counted removal effects in the set that kill it. Rank is weighted by rarity; fewer is better."),
+      "Counted removal effects in the set that kill it. Rank is weighted by rarity; fewer is better, so 'beats' means fewer than.", mvLabel),
     state.ratings ? rankTile(`17lands GIH WR`, r.gih == null ? "–" : pct(r.gih, 1), r.gih == null ? null : r.pct.gih,
-      `Win rate when drawn (${state.ratings.format}). The only number here measured from real games.`) : "",
+      `Win rate when drawn (${state.ratings.format}). The only number here measured from real games.`, mvLabel) : "",
   ].join("");
 
   const combat = !r.combatOk ? `<p class="muted">Power or toughness is variable (*), so combat isn't computed for this card.</p>` : `
@@ -542,14 +591,15 @@ function renderDetail() {
         <h2 class="cardname">${esc(cr.name)}</h2>
         <div class="facts">${cr.cmc} mana · ${esc(stats)} · ${esc(cr.types.replace(/^.*?— /, "") || cr.types)} · ${esc(cr.rarity)}</div>
         ${kws.length ? `<div class="kws">${kws.map((k) => `<span class="tag">${esc(k)}</span>`).join("")}</div>` : ""}
+        ${glance(r)}
         ${editPanel(cr)}
       </div>
       <div class="htiles"><div class="tiles">${tiles}</div>
-        <div class="legend rankkey"><span>Rank among</span><span><i style="background:var(--other)"></i>all ${state.analysis.results.length} creatures</span><span><i style="background:var(--same)"></i>the ${sameN} at mana value ${cr.cmc}</span><span>· hover a box for its definition</span></div></div>
+        <div class="legend rankkey"><span>Dots: where it ranks, further right is better, among</span><span><i style="background:var(--same)"></i>the ${sameN} creatures at mana value ${cr.cmc}</span><span><i style="background:var(--other)"></i>all ${state.analysis.results.length} creatures</span><span>· Strong / Weak = top / bottom quarter at its mana value · hover a box for its definition</span></div></div>
     </div>
 
-    <h2 class="sec">Combat</h2>${combat}
-    <h2 class="sec">Removal</h2>${removal}
+    <h2 class="sec">Combat</h2><p class="secsub">Each creature in the set fought one-on-one against this one, with nothing else on the battlefield.</p>${combat}
+    <h2 class="sec">Removal</h2><p class="secsub">Which of the set's removal kills it, and how much mana that takes.</p>${removal}
 
     <h2 class="sec">Lists</h2>
     <div class="lists">
@@ -1133,6 +1183,7 @@ function renderRemDetail() {
         <h2 class="cardname">${esc(x.card)}${x.fromOtherFace ? ` <span class="tag">${esc(x.face)}</span>` : ""}</h2>
         <div class="facts">${esc(x.costLabel || `${x.cost} mana`)} · ${esc(E.describeRemoval(x))} · ${esc((x.colors || []).join("") || "colorless")} · ${esc(x.rarity)}</div>
         <div class="kws">${tags.map((t) => `<span class="tag">${esc(t)}</span>`).join("")}</div>
+        ${st ? `<p class="glance">Kills <b>${st.kills.length} of ${st.n}</b> creatures in the set (${pct(st.killPct)}), including ${st.commons.kills} of ${st.commons.n} commons${st.misses.length ? "" : ": nothing survives it"}. ${st.kills.length ? `${st.tempo.up} of those kills are creatures that cost more than you spend. ` : ""}Compared with removal that costs ${x.cost}: <b>${bandWord(st.pct.kills && (st.pct.kills.same != null ? st.pct.kills.same : st.pct.kills.all)).toLowerCase() || "not ranked"}</b>.${x.x ? " X spell: the more mana, the more it kills (see the charts)." : ""}</p>` : ""}
       </div>`;
   if (!st) {
     el.innerHTML = `${head}<div class="htiles"><p class="muted">Not counted: ${esc(uncountedWhy(x))}</p></div></div>
@@ -1142,14 +1193,14 @@ function renderRemDetail() {
   const nCounted = state.remStats.size, sameN = [...state.remStats.values()].filter((o) => o.x.cost === x.cost).length;
   const t = st.tempo;
   const tiles = [
-    rankTile("Creatures it kills", nOf(st.kills.length, st.n), st.pct.kills, `Creatures in the set it kills (${pct(st.killPct)}).${x.x ? " An X spell kills anything given enough mana: see Mana spent below." : ""}`),
-    rankTile("Weighted by rarity", pct(st.weighted), st.pct.weighted, "Share of the creatures you'll actually face that it kills: commons count more than rares, roughly by how often they show up in packs."),
-    rankTile("Kills pricier creatures", nOf(t.up, st.kills.length), st.pct.up, "Kills where the creature's mana value is higher than the mana spent on this (X and ward included). Those are tempo wins."),
+    rankTile("Creatures it kills", nOf(st.kills.length, st.n), st.pct.kills, `Creatures in the set it kills (${pct(st.killPct)}).${x.x ? " An X spell kills anything given enough mana: see Mana spent below." : ""}`, `cost ${x.cost}`),
+    rankTile("Weighted by rarity", pct(st.weighted), st.pct.weighted, "Share of the creatures you'll actually face that it kills: commons count more than rares, roughly by how often they show up in packs.", `cost ${x.cost}`),
+    rankTile("Kills pricier creatures", nOf(t.up, st.kills.length), st.pct.up, "Kills where the creature's mana value is higher than the mana spent on this (X and ward included). Those are tempo wins.", `cost ${x.cost}`),
     rankTile("Commons it kills", nOf(st.commons.kills, st.commons.n), null, "The creatures you'll see most often in Limited."),
   ].join("");
   el.innerHTML = `${head}
       <div class="htiles"><div class="tiles">${tiles}</div>
-        <div class="legend rankkey"><span>Rank among</span><span><i style="background:var(--other)"></i>all ${nCounted} counted removal effects</span><span><i style="background:var(--same)"></i>the ${sameN} that cost ${x.cost}</span><span>· hover a box for its definition</span></div></div>
+        <div class="legend rankkey"><span>Dots: where it ranks, further right is better, among</span><span><i style="background:var(--same)"></i>the ${sameN} removal effects that cost ${x.cost}</span><span><i style="background:var(--other)"></i>all ${nCounted} counted removal effects</span><span>· hover a box for its definition</span></div></div>
     </div>
     <h2 class="sec">What it kills</h2>
     <div class="facts3">
@@ -1167,8 +1218,8 @@ function renderRemDetail() {
     <div class="panel" style="margin-top:16px"><h3>Compared with the set's removal ${remScatterCtrls()}</h3>${removalScatter(x.id, FW)}${remScatterHow}</div>
     <h2 class="sec">Lists</h2>
     <div class="lists">
-      <details open><summary>Creatures it kills (${st.kills.length})</summary>${remKillTable(st)}</details>
-      <details><summary>Creatures that survive, and why (${st.misses.length})</summary>${remMissTable(st)}</details>
+      <details${st.misses.length && st.misses.length <= 40 ? " open" : ""}><summary>Creatures that survive, and why (${st.misses.length})</summary>${remMissTable(st)}</details>
+      <details><summary>Creatures it kills (${st.kills.length})</summary>${remKillTable(st)}</details>
       <details><summary>Card text</summary><div class="oracle">${esc(x.text)}</div></details>
     </div>`;
   bindChartHover(el);
@@ -1275,7 +1326,7 @@ function openRem(id) {
 
 function renderAll() {
   renderList(); renderDetail();
-  const active = $(".tab[aria-selected=true]").dataset.view;
+  const active = state.view || "creatureView";
   if (active === "tableView") renderTable();
   if (active === "removalView") renderRemoval();
   if (active === "remView") { renderRemList(); renderRemDetail(); }
@@ -1305,8 +1356,13 @@ function openCard(name) {
   $("#detail").scrollIntoView({ block: "start", behavior: "smooth" });
   const item = $(`#list .item[aria-current="true"]`); if (item) item.scrollIntoView({ block: "nearest" });
 }
+const VIEW_GROUP = { creatureView: "creatures", tableView: "creatures", remView: "removal", removalView: "removal", methodView: "method" };
+const lastInGroup = { creatures: "creatureView", removal: "remView", method: "methodView" };
 function selectTab(id) {
-  document.querySelectorAll(".tab").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.view === id)));
+  const g = VIEW_GROUP[id]; lastInGroup[g] = id; state.view = id;
+  document.querySelectorAll(".tab").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.group === g)));
+  document.querySelectorAll(".seg").forEach((sg) => { sg.hidden = sg.dataset.for !== g; });
+  document.querySelectorAll(".seg button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === id)));
   document.querySelectorAll(".view").forEach((v) => (v.hidden = v.id !== id));
   if (!state.analysis) return;
   if (id === "creatureView" && $("#detail").dataset.w !== String($("#detail").clientWidth)) renderDetail();
@@ -1317,7 +1373,8 @@ function selectTab(id) {
 }
 
 document.addEventListener("click", (e) => {
-  const tab = e.target.closest(".tab"); if (tab) return selectTab(tab.dataset.view);
+  const tab = e.target.closest(".tab"); if (tab) return selectTab(lastInGroup[tab.dataset.group]);
+  const segb = e.target.closest(".seg button"); if (segb) return selectTab(segb.dataset.view);
   const item = e.target.closest("#list .item"); if (item) return openCard(item.dataset.name);
   const rem = e.target.closest("[data-rem]"); if (rem) return openRem(rem.dataset.rem);
   const th = e.target.closest("#tableView th[data-key]");
