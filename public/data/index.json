@@ -8,20 +8,20 @@
    "SealedCombined",
    "TradSealed"
   ],
-  "last_updated": "2026-12-08",
+  "last_updated": "2026-12-26",
   "name": "Star Trek",
   "released": "2026-11-13"
  },
  {
   "set": "FRA",
   "formats": [
-   "PremierDraft",
+   "PremierDraftCombined",
    "PickTwoDraft",
    "TradDraft",
-   "Sealed",
+   "SealedCombined",
    "TradSealed"
   ],
-  "last_updated": "2026-10-17",
+  "last_updated": "2026-12-27",
   "name": "Reality Fracture",
   "released": "2026-10-02"
  },
