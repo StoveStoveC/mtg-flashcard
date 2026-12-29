@@ -275,3 +275,13 @@ test("card value: cardboard and card advantage", () => {
   const pinger = v({ type: "Creature — Goblin", cost: "{2}{R}", p: "2", t: "2", text: "Whenever this creature attacks, create a 1/1 red Goblin creature token." });
   assert.equal(pinger.cardAdv, 0); assert.equal(pinger.repeatable, 1);
 });
+
+test("game parser treats 0.0 as zero (some 17lands files write floats)", async () => {
+  const zlib = require("zlib"), { Readable } = require("stream");
+  const { computeStats } = require("../stats.js");
+  const csv = "won,opening_hand_A,drawn_A,deck_A,opening_hand_B,drawn_B,deck_B\nTrue,1.0,0.0,2.0,0.0,0.0,0.0\nFalse,0,1,1,0.0,0.0,1.0\n";
+  const { cards } = await computeStats(Readable.from([zlib.gzipSync(csv)]));
+  const a = cards.find((c) => c.name === "A"), b = cards.find((c) => c.name === "B");
+  assert.deepStrictEqual([a.gp, a.gpW, a.gih, a.gihW, a.oh, a.gd], [2, 1, 2, 1, 1, 1]);
+  assert.deepStrictEqual([b.gp, b.gih], [1, 0]);
+});

@@ -53,6 +53,9 @@ function parseCardsCsv(text) {
   });
 }
 
+// A count field is positive. Some 17lands files write counts as "0.0" / "1.0" rather than "0" / "1".
+const pos = (v) => v !== undefined && v !== "" && v !== "0" && (v.length === 1 || Number(v) > 0);
+
 // Stream a gzipped game CSV (Web ReadableStream or Node stream) and tally per-card results.
 async function computeStats(bodyStream, onProgress) {
   const input = typeof bodyStream.getReader === "function" ? Readable.fromWeb(bodyStream) : bodyStream;
@@ -76,12 +79,12 @@ async function computeStats(bodyStream, onProgress) {
     }
     // Data rows contain no quoted fields; fall back to the full parser if one ever does.
     const f = line.indexOf('"') === -1 ? line.split(",") : parseCsvLine(line);
-    const won = f[wonIx] === "True" || f[wonIx] === "1";
+    const won = f[wonIx] === "True" || pos(f[wonIx]);
     for (const c of cards) {
-      if (f[c.deck] === "0" || f[c.deck] === "") continue;
+      if (!pos(f[c.deck])) continue;
       c.gp++; if (won) c.gpW++;
-      const inOh = f[c.opening_hand] !== "0" && f[c.opening_hand] !== "";
-      const inGd = f[c.drawn] !== "0" && f[c.drawn] !== "";
+      const inOh = pos(f[c.opening_hand]);
+      const inGd = pos(f[c.drawn]);
       if (inOh) { c.oh++; if (won) c.ohW++; }
       if (inGd) { c.gd++; if (won) c.gdW++; }
       if (inOh || inGd) { c.gih++; if (won) c.gihW++; }

@@ -8,20 +8,20 @@
    "SealedCombined",
    "TradSealed"
   ],
-  "last_updated": "2026-12-08",
+  "last_updated": "2026-12-26",
   "name": "Star Trek",
   "released": "2026-11-13"
  },
  {
   "set": "FRA",
   "formats": [
-   "PremierDraft",
+   "PremierDraftCombined",
    "PickTwoDraft",
    "TradDraft",
-   "Sealed",
+   "SealedCombined",
    "TradSealed"
   ],
-  "last_updated": "2026-10-17",
+  "last_updated": "2026-12-27",
   "name": "Reality Fracture",
   "released": "2026-10-02"
  },
@@ -170,5 +170,270 @@
   "last_updated": "2025-01-14",
   "name": "Pioneer Masters",
   "released": "2024-12-10"
+ },
+ {
+  "set": "FDN",
+  "formats": [
+   "PremierDraft",
+   "TradDraft",
+   "Sealed",
+   "TradSealed"
+  ],
+  "last_updated": "2024-12-18",
+  "name": "Foundations",
+  "released": "2024-11-15"
+ },
+ {
+  "set": "DSK",
+  "formats": [
+   "PremierDraft",
+   "TradDraft",
+   "Sealed",
+   "TradSealed"
+  ],
+  "last_updated": "2024-10-30",
+  "name": "Duskmourn: House of Horror",
+  "released": "2024-09-27"
+ },
+ {
+  "set": "BLB",
+  "formats": [
+   "PremierDraft",
+   "TradDraft",
+   "Sealed",
+   "TradSealed"
+  ],
+  "last_updated": "2024-09-05",
+  "name": "Bloomburrow",
+  "released": "2024-08-02"
+ },
+ {
+  "set": "MH3",
+  "formats": [
+   "PremierDraft",
+   "TradDraft",
+   "Sealed",
+   "TradSealed"
+  ],
+  "last_updated": "2024-07-18",
+  "name": "Modern Horizons 3",
+  "released": "2024-06-14"
+ },
+ {
+  "set": "OTJ",
+  "formats": [
+   "PremierDraft",
+   "TradDraft",
+   "Sealed",
+   "TradSealed"
+  ],
+  "last_updated": "2024-05-31",
+  "name": "Outlaws of Thunder Junction",
+  "released": "2024-04-19"
+ },
+ {
+  "set": "MKM",
+  "formats": [
+   "PremierDraft",
+   "TradDraft",
+   "Sealed",
+   "TradSealed"
+  ],
+  "last_updated": "2024-03-20",
+  "name": "Murders at Karlov Manor",
+  "released": "2024-02-09"
+ },
+ {
+  "set": "LCI",
+  "formats": [
+   "PremierDraft",
+   "TradDraft",
+   "Sealed",
+   "TradSealed"
+  ],
+  "last_updated": "2023-12-27",
+  "name": "The Lost Caverns of Ixalan",
+  "released": "2023-11-17"
+ },
+ {
+  "set": "WOE",
+  "formats": [
+   "PremierDraft",
+   "TradDraft",
+   "Sealed",
+   "TradSealed"
+  ],
+  "last_updated": "2023-10-17",
+  "name": "Wilds of Eldraine",
+  "released": "2023-09-08"
+ },
+ {
+  "set": "LTR",
+  "formats": [
+   "PremierDraft",
+   "TradDraft",
+   "Sealed",
+   "TradSealed"
+  ],
+  "last_updated": "2023-08-30",
+  "name": "The Lord of the Rings: Tales of Middle-earth",
+  "released": "2023-06-23"
+ },
+ {
+  "set": "MOM",
+  "formats": [
+   "PremierDraft",
+   "TradDraft",
+   "Sealed",
+   "TradSealed"
+  ],
+  "last_updated": "2023-06-14",
+  "name": "March of the Machine",
+  "released": "2023-04-21"
+ },
+ {
+  "set": "SIR",
+  "formats": [
+   "PremierDraft",
+   "TradDraft",
+   "Sealed",
+   "TradSealed"
+  ],
+  "last_updated": "2023-04-18",
+  "name": "Shadows over Innistrad Remastered",
+  "released": "2023-03-21"
+ },
+ {
+  "set": "ONE",
+  "formats": [
+   "PremierDraft",
+   "TradDraft",
+   "Sealed",
+   "TradSealed"
+  ],
+  "last_updated": "2023-02-28",
+  "name": "Phyrexia: All Will Be One",
+  "released": "2023-02-10"
+ },
+ {
+  "set": "BRO",
+  "formats": [
+   "PremierDraft",
+   "TradDraft",
+   "Sealed",
+   "TradSealed"
+  ],
+  "last_updated": "2022-12-14",
+  "name": "The Brothers' War",
+  "released": "2022-11-18"
+ },
+ {
+  "set": "DMU",
+  "formats": [
+   "PremierDraft",
+   "TradDraft",
+   "Sealed",
+   "TradSealed"
+  ],
+  "last_updated": "2022-10-26",
+  "name": "Dominaria United",
+  "released": "2022-09-09"
+ },
+ {
+  "set": "HBG",
+  "formats": [
+   "PremierDraft",
+   "TradDraft",
+   "Sealed",
+   "TradSealed"
+  ],
+  "last_updated": "2022-07-29",
+  "name": "Alchemy Horizons: Baldur's Gate",
+  "released": "2022-07-07"
+ },
+ {
+  "set": "SNC",
+  "formats": [
+   "PremierDraft",
+   "TradDraft",
+   "Sealed",
+   "TradSealed"
+  ],
+  "last_updated": "2022-07-06",
+  "name": "Streets of New Capenna",
+  "released": "2022-04-29"
+ },
+ {
+  "set": "NEO",
+  "formats": [
+   "PremierDraft",
+   "TradDraft",
+   "Sealed"
+  ],
+  "last_updated": "2022-03-11",
+  "name": "Kamigawa: Neon Dynasty",
+  "released": "2022-02-18"
+ },
+ {
+  "set": "VOW",
+  "formats": [
+   "PremierDraft"
+  ],
+  "last_updated": "2022-01-26",
+  "name": "Innistrad: Crimson Vow",
+  "released": "2021-11-19"
+ },
+ {
+  "set": "MID",
+  "formats": [
+   "PremierDraft"
+  ],
+  "last_updated": "2021-10-24",
+  "name": "Innistrad: Midnight Hunt",
+  "released": "2021-09-24"
+ },
+ {
+  "set": "AFR",
+  "formats": [
+   "PremierDraft",
+   "TradDraft"
+  ],
+  "last_updated": "2021-08-02",
+  "name": "Adventures in the Forgotten Realms",
+  "released": "2021-07-23"
+ },
+ {
+  "set": "STX",
+  "formats": [
+   "PremierDraft",
+   "TradDraft",
+   "Sealed",
+   "TradSealed"
+  ],
+  "last_updated": "2021-06-30",
+  "name": "Strixhaven: School of Mages",
+  "released": "2021-04-23"
+ },
+ {
+  "set": "KHM",
+  "formats": [
+   "PremierDraft",
+   "TradDraft"
+  ],
+  "last_updated": "2021-04-04",
+  "name": "Kaldheim",
+  "released": "2021-02-05"
+ },
+ {
+  "set": "KTK",
+  "formats": [
+   "PremierDraft",
+   "TradDraft",
+   "Sealed",
+   "TradSealed"
+  ],
+  "last_updated": "2024-01-01",
+  "name": "Khans of Tarkir",
+  "released": "2014-09-26"
  }
 ]

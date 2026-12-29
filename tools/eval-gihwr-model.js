@@ -2,7 +2,7 @@
 // Checks how well pre-release information (rarity, card advantage, stats vs mana value, removal
 // quality, ...) predicts each card's 17lands GIH WR, fitting on all sets but one and testing on that one.
 // Predict GIH WR (as standard deviations from the set average) from pre-release information only.
-// Leave-one-set-out: fit on 13 sets, predict the 14th.
+// Leave-one-set-out: fit on every set but one, predict that one.
 const E = require("../public/analyzer/engine.js");
 const fs = require("fs"), path = require("path"), D = path.join(__dirname, "../public/data/");
 const idx = JSON.parse(fs.readFileSync(D + "index.json"));
@@ -69,20 +69,21 @@ const FEATS = {
 };
 const fmt = (v) => (v >= 0 ? "+" : "") + v.toFixed(2);
 console.log(`cards ${rows.length}, sets ${idx.length}. Held-out-set rank correlation between predicted and actual GIH WR:`);
-console.log("model | median over 14 held-out sets [worst..best] | commons | uncommons | rares+mythics");
+console.log(`model | median over ${new Set(rows.map((r) => r.set)).size} held-out sets [worst..best] | commons | uncommons | rares+mythics`);
 const preds = {};
 for (const [name, keys] of Object.entries(FEATS)) {
   const per = []; const all = [];
   for (const s of idx) {
     const tr = rows.filter((r) => r.set !== s.set), te = rows.filter((r) => r.set === s.set);
+    if (!te.length) continue;
     const m = fit(tr.map((r) => keys.map((k) => r.f[k])), tr.map((r) => r.z));
     const p = te.map((r) => m.predict(keys.map((k) => r.f[k])));
-    per.push(sp(p, te.map((r) => r.z))); te.forEach((r, i) => all.push([r, p[i]]));
+    const rho = sp(p, te.map((r) => r.z)); if (Number.isFinite(rho)) per.push(rho); te.forEach((r, i) => all.push([r, p[i]]));
   }
   preds[name] = all;
   per.sort((a, b) => a - b);
   const byR = (fl) => { const q = all.filter(([r]) => fl(r)); return fmt(sp(q.map((x) => x[1]), q.map((x) => x[0].z))); };
-  console.log(`${name} | ${fmt((per[6] + per[7]) / 2)} [${fmt(per[0])}..${fmt(per[13])}] | ${byR((r) => r.rarity === "common")} | ${byR((r) => r.rarity === "uncommon")} | ${byR((r) => /rare|mythic/.test(r.rarity))}`);
+  console.log(`${name} | ${fmt(per.length % 2 ? per[(per.length - 1) / 2] : (per[per.length / 2 - 1] + per[per.length / 2]) / 2)} [${fmt(per[0])}..${fmt(per[per.length - 1])}] | ${byR((r) => r.rarity === "common")} | ${byR((r) => r.rarity === "uncommon")} | ${byR((r) => /rare|mythic/.test(r.rarity))}`);
 }
 // stats vs mana value on its own (creatures only)
 const crs = rows.filter((r) => r.f.statsKnown);
