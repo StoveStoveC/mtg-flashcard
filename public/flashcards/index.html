@@ -129,6 +129,10 @@
       </select>
       <label class="inl" title="Cards drawn in fewer games than this get no grade (shown as ?)">Min. games <input class="field sm" id="minGames" type="number" min="0" step="50" style="width:80px"></label>
     </div>
+    <span class="lbl">Display</span>
+    <div class="row">
+      <label class="chip" title="Show whole letters only: B+, B and B− all show as B"><input type="checkbox" id="simpleGrades"><span>Simple grades (no + or −)</span></label>
+    </div>
     <span class="lbl">Groups</span>
     <div class="row">
       <label class="chip"><input type="checkbox" id="groupMode"><span>Study in groups</span></label>
@@ -238,6 +242,8 @@ $("colorMode").value = store.get("colorMode", "within");
 $("order").value = store.get("order", "shuffle");
 $("minGames").value = store.get("minGames", 200);
 $("groupMode").checked = store.get("groupMode", false);
+$("simpleGrades").checked = store.get("simpleGrades", false);
+$("simpleGrades").addEventListener("change", () => { store.set("simpleGrades", $("simpleGrades").checked); render(); });
 $("groupSize").value = store.get("groupSize", 20);
 $("groupMode").addEventListener("change", () => { store.set("groupMode", $("groupMode").checked); reviewOnly = null; onFilterChange(); });
 $("groupSize").addEventListener("change", () => {
@@ -552,7 +558,7 @@ function render() {
   };
   showImg(0);
 
-  const letter = c.grade || "?";
+  const letter = c.grade ? ($("simpleGrades").checked ? c.grade[0] : c.grade) : "?";
   const gColor = c.grade ? GRADE_COLORS[c.grade[0]] : "var(--muted)";
   setTimeout(() => {
     $("back").innerHTML = `
