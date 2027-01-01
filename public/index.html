@@ -109,6 +109,8 @@
   @media (max-width: 640px) { #spellView .txt, #spellView .opt { display: none; } td.why { min-width: 160px; } }
   td.why b { display: inline-block; min-width: 20px; }
   .gradesm { font-weight: 750; margin-left: 6px; }
+  .asm { color: var(--warn, #e0a040); font-weight: 700; margin-left: 1px; }
+  .asmline { color: var(--muted); font-size: 11px; font-style: italic; margin: 0 0 3px 22px; }
   .tile .vlines { margin-top: 6px; font-size: 12px; color: var(--text); line-height: 1.45; }
   .tile .vlines b { display: inline-block; min-width: 22px; font-weight: 650; }
   .tile .tnote { color: var(--faint); font-size: 11px; margin-top: 3px; }
@@ -573,16 +575,20 @@ const PART_LABEL = {
   oppDiscard: (n) => `they discard ${n} card${n > 1 ? "s" : ""}`, counter: () => "counters their spell",
   steal: () => "takes their creature (they lose it, you gain it)", land: (n) => `${n} land card${n > 1 ? "s" : ""} from the library`,
   killNoncreature: () => "removes an artifact or enchantment", cost: () => "a card sacrificed or discarded to cast it",
-  oppDraw: () => "they draw a card", resource: (n) => `${n} resource token${n > 1 ? "s" : ""} (Treasure, Food, …)`, otherToken: (n) => `${n} other token${n > 1 ? "s" : ""}`,
+  oppDraw: () => "they draw a card", selfReturn: () => "returns itself from the graveyard", resource: (n) => `${n} resource token${n > 1 ? "s" : ""} (Treasure, Food, …)`, otherToken: (n) => `${n} other token${n > 1 ? "s" : ""}`,
 };
 const WHEN_LABEL = { once: "", death: " when it dies", repeat: " (repeatable)" };
 const CA_KINDS = new Set(["token", "clue", "draw", "recursion", "kill", "oppDiscard", "counter", "cost", "oppDraw", "land", "steal", "killNoncreature"]);
 function valueLines(v, cardLabel) {
   const lines = [];
   if (v.spent) lines.push([-1, `the ${cardLabel} itself is used up`]);
-  for (const p of v.parts.filter((q) => q.when !== "repeat")) if (CA_KINDS.has(p.kind)) lines.push([p.kind === "steal" ? 2 : p.n, PART_LABEL[p.kind](Math.abs(p.n)) + WHEN_LABEL[p.when] + (/flashback/.test(p.note || "") ? " (flashback)" : "")]);
+  for (const p of v.parts.filter((q) => q.when !== "repeat")) if (CA_KINDS.has(p.kind)) lines.push([p.kind === "steal" ? 2 : p.n, PART_LABEL[p.kind](Math.abs(p.n)) + WHEN_LABEL[p.when] + (/flashback/.test(p.note || "") ? " (flashback)" : ""), p.assume || ""]);
   return lines;
 }
+// Card advantage with a mark when any counted line rests on an assumption.
+const hasAssume = (v) => v && v.parts.some((p) => p.when !== "repeat" && p.assume && CA_KINDS.has(p.kind));
+const caCell = (v) => (v == null ? "–" : `${signed(v.cardAdv)}${hasAssume(v) ? `<sup class="asm" title="Includes an assumption; open the card to see which">*</sup>` : ""}`);
+const lineHtml = ([n, t, a]) => `<div><b>${signed(n)}</b> ${esc(t)}${a ? `<div class="asmline">assumption: ${esc(a)}</div>` : ""}</div>`;
 function valueTiles(name, cr) {
   const v = valueOf(name); if (!v) return "";
   const c = state.cardByName.get(name);
@@ -590,8 +596,8 @@ function valueTiles(name, cr) {
   const lines = valueLines(v, isSpell ? "spell" : "card");
   const rep = v.parts.filter((p) => p.when === "repeat");
   const caTip = "Cards you net from casting it once, minus cards the opponent nets. A creature or other permanent is 0 (one card in, one permanent out); an instant or sorcery starts at −1. Each card drawn, creature token, Clue, card returned, or opposing creature removed is +1. Repeatable effects aren't added.";
-  const ca = `<div class="tile" data-tip="${esc(caTip)}"><div class="k">Card advantage</div><div class="v">${signed(v.cardAdv)}</div>
-    <div class="vlines">${lines.length ? lines.map(([n, t]) => `<div><b>${signed(n)}</b> ${esc(t)}</div>`).join("") : `<div class="muted">one card for one card</div>`}
+  const ca = `<div class="tile" data-tip="${esc(caTip)}"><div class="k">Card advantage</div><div class="v">${signed(v.cardAdv)}${hasAssume(v) ? `<sup class="asm">*</sup>` : ""}</div>
+    <div class="vlines">${lines.length ? lines.map(lineHtml).join("") : `<div class="muted">one card for one card</div>`}
     ${rep.length ? `<div class="muted">plus ${rep.map((p) => esc(PART_LABEL[p.kind](Math.abs(p.n)))).join(", ")}, repeatable (not added)</div>` : ""}</div></div>`;
   const boardParts = [];
   if (v.perms) boardParts.push(v.perms > 1 ? `${v.perms} permanents` : "the card itself");
@@ -1072,7 +1078,7 @@ const tableCols = [
   { key: "rem", label: "Cheapest answer", get: (r) => (r.removal.cheapest ? r.removal.cheapest.cost : 99), fmt: (v, r) => (r.removal.cheapest ? `<span title="${esc(r.removal.cheapest.r.card)}">${v}</span>` : "none"), tip: "Mana for the cheapest removal that kills it" },
   { key: "hits", label: "Removal kills", get: (r) => r.removal.hits.length, fmt: (v, r) => `${v}/${r.removal.pool}`, tip: "Counted removal effects that kill it" },
   { key: "tc", label: "Cheaper removal", get: (r) => r.removal.tempo.cheaper, fmt: (v, r) => `${v}/${r.removal.pool}`, tip: "Removal that kills it for less mana than its mana value" },
-  { key: "ca", label: "Card adv.", get: (r) => { const v = valueOf(r.cr.name); return v ? v.cardAdv : null; }, fmt: (v) => (v == null ? "–" : signed(v)), tip: "Card advantage from casting it once (read from its text)" },
+  { key: "ca", label: "Card adv.", get: (r) => { const v = valueOf(r.cr.name); return v ? v.cardAdv : null; }, fmt: (v, r) => caCell(v == null ? null : valueOf(r.cr.name)), tip: "Card advantage from casting it once (read from its text)" },
   { key: "svm", label: "Stats vs MV", get: (r) => (r.cr.power == null ? null : (r.cr.power + r.cr.toughness) / 2 - r.cr.cmc), fmt: (v) => (v == null ? "–" : (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v)), tip: "Average of power and toughness minus mana value (rule of thumb: a 2/2 for 2 is 0)" },
   { key: "gih", label: "GIH WR", get: (r) => r.gih, fmt: (v) => pct(v, 1), tip: "17lands win rate when drawn" },
 ];
@@ -1116,9 +1122,9 @@ const spellCols = [
   { key: "type", label: "Type", text: true, get: (x) => x.type },
   { key: "rarity", label: "Rarity", text: true, get: (x) => x.c.rarity },
   { key: "colors", label: "Color", text: true, get: (x) => (x.c.colors || []).join("") || "C" },
-  { key: "ca", label: "Card adv.", get: (x) => x.v.cardAdv, fmt: (v) => signed(v), tip: "Card advantage from casting it once" },
+  { key: "ca", label: "Card adv.", get: (x) => x.v.cardAdv, fmt: (v, x) => caCell(x.v), tip: "Card advantage from casting it once" },
   { key: "cb", label: "Cardboard", get: (x) => x.v.cardboard, tip: "Pieces of cardboard it leaves you with" },
-  { key: "why", label: "Card advantage from", text: true, get: (x) => x.lines.map((l) => l[1]).join(", "), fmt: (_, x) => (x.lines.length ? x.lines.map(([n, t]) => `<b>${signed(n)}</b> ${esc(t)}`).join("<br>") : `<span class="muted">one card for one card</span>`) },
+  { key: "why", label: "Card advantage from", text: true, get: (x) => x.lines.map((l) => l[1]).join(", "), fmt: (_, x) => (x.lines.length ? x.lines.map(lineHtml).join("") : `<span class="muted">one card for one card</span>`) },
   { key: "gih", label: "GIH WR", get: (x) => x.gih, fmt: (v, x) => (v == null ? "–" : pct(v, 1) + (x.grade ? ` <span class="gradesm" style="color:${GRADE_COLORS[x.grade[0]]}">${x.grade.replace("-", "−")}</span>` : "")), tip: "17lands win rate when drawn, with its letter grade" },
   { key: "text", label: "Text", text: true, get: (x) => x.c.faces.map((f) => f.oracle_text).join(" // "), fmt: (v) => `<span class="oracle">${esc(v)}</span>` },
 ];
@@ -1139,7 +1145,7 @@ function renderSpells() {
   $("#spellView").innerHTML = `
     <div class="spellctl"><input id="spellSearch" class="field" type="search" placeholder="Search name or text…" value="${esc(state.spellSearch)}" aria-label="Search other cards">
       <select id="spellType" class="field" aria-label="Card type"><option value="all">All types</option>${types.map((t) => `<option ${t === state.spellType ? "selected" : ""}>${t}</option>`).join("")}</select></div>
-    <p class="intro">${rows.length} of ${all.length} cards that aren't creatures or lands. Click a header to sort; rows tagged “removal” open on the Removal tab.</p>
+    <p class="intro">${rows.length} of ${all.length} cards that aren't creatures or lands. Click a header to sort; rows tagged “removal” open on the Removal tab. <span class="asm">*</span> = card advantage includes an assumption (listed under it).</p>
     <div class="scroll"><table><thead><tr>${cols.map((c) => `<th data-skey="${c.key}" class="${c.text ? "" : "n"}${c.key === "text" ? " txt" : ""}${c.key === "type" || c.key === "rarity" || c.key === "cb" ? " opt" : ""}" ${c.tip ? `title="${esc(c.tip)}"` : ""} ${c.key === key ? `aria-sort="${dir > 0 ? "ascending" : "descending"}"` : ""}>${c.label}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>`;
   if (focus) { const i = $("#spellSearch"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
 }
@@ -1153,7 +1159,7 @@ function renderRemoval() {
     const n = counted.has(x) ? creatures.filter((r) => E.removalVs(x, r.cr).kills).length : null;
     return `<tr class="click" data-rem="${x.id}"><td class="n">${x.cost}</td><td>${esc(x.card)}${x.fromOtherFace ? ` <span class="tag">${esc(x.face)}</span>` : ""}</td><td>${esc(x.rarity)}</td><td>${esc(x.colors.join("") || "C")}</td>
       <td>${esc(E.describeRemoval(x))}${!counted.has(x) ? ` <span class="tag">not counted</span>` : ""}</td>
-      <td class="n" title="Creatures in the set it kills">${n == null ? "–" : `${n}/${creatures.length}`}</td><td class="n" title="Card advantage from casting it once">${(() => { const v = valueOf(x.card); return v ? signed(v.cardAdv) : "–"; })()}</td><td class="oracle">${esc(x.text)}</td></tr>`;
+      <td class="n" title="Creatures in the set it kills">${n == null ? "–" : `${n}/${creatures.length}`}</td><td class="n" title="Card advantage from casting it once">${caCell(valueOf(x.card))}</td><td class="oracle">${esc(x.text)}</td></tr>`;
   }).join("");
   const un = state.prep.unparsed.map((u) => `<tr><td class="n">${u.cmc}</td><td>${esc(u.card)}</td><td class="oracle">${esc(u.text)}</td></tr>`).join("");
   const vw = clamp($("#removalView").clientWidth - 32 - 26, 280, 1300);
@@ -1186,7 +1192,7 @@ function renderMethod() {
       <dt>Trades down / trades up</dt><dd>Cheaper creatures that kill it, and pricier creatures it kills, whether or not it also dies.</dd>
       <dt>Removal that kills it</dt><dd>Counted removal effects that kill it after restrictions, toughness, hexproof, ward and indestructible. Its rank weights cards by rarity (common 10, uncommon 3, rare 0.7, mythic 0.15), an estimate of how often each is opened.</dd>
       <dt>Tempo</dt><dd>Mana spent to kill it (X and ward included) compared with its own mana value.</dd>
-      <dt>Card advantage</dt><dd>Cards you net from casting it once, minus cards the opponent nets. A permanent is 0; an instant, sorcery or Aura starts at −1 because it's used up. +1 for each card drawn, creature token, Clue, card returned from the graveyard, opposing creature removed, spell countered or card the opponent discards; −1 for a card you sacrifice or discard to cast it. Adventure and prepare cards count both halves; other two-faced cards count their better side. Repeatable effects ("whenever…", "{T}: …") are listed but not added. Across 37 sets it lines up with GIH WR more than any combat number here.</dd>
+      <dt>Card advantage</dt><dd>Cards you net from casting it once, minus cards the opponent nets. A permanent is 0; an instant, sorcery or Aura starts at −1 because it's used up. +1 for each card drawn, creature token, Clue, card returned from the graveyard, opposing creature removed, spell countered or card the opponent discards; −1 for a card you sacrifice or discard to cast it. Adventure and prepare cards count both halves; other two-faced cards count their better side. Repeatable effects ("whenever…", "{T}: …") are listed but not added. "Look at the top N cards, put one into your hand" counts as a card drawn; cards returned from your graveyard to your hand or the battlefield count +1 each (a card returning itself is listed but not added). Explore isn't counted, since it only gives you a card when it reveals a land. Where a count depends on a guess (an X value, a condition being met, the right card type being in the top N, a second copy in your library, a sweeper hitting several creatures, a Clue being cracked, a flashback cast, a planeswalker ability), the line says so and the number gets an <span class="asm">*</span>. Across 37 sets it lines up with GIH WR more than any combat number here.</dd>
       <dt>Cardboard</dt><dd>Pieces of cardboard it leaves you with: the card itself if it's a permanent, plus tokens (Treasure and the like included) and cards drawn or returned.</dd>
       <dt>Stats vs mana value</dt><dd>Average of power and toughness minus mana value. The rule of thumb is a 1/1 for 1, 2/2 for 2, 3/3 for 3: 0 is on the curve, +1 is a 3/3 for 2, −1 is a 1/1 for 2.</dd>
       <dt>Top X%</dt><dd>Its rank among all creatures, and among creatures with the same mana value. Ties count half.</dd>

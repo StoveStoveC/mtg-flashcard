@@ -871,26 +871,37 @@
   const VNUM = (w) => (w === "x" ? 2 : num(w));
   const RESOURCE_TOKENS = /\b(treasure|food|blood|map|powerstone|gold|junk|lander|incubator|shard|fish|role|rock)\b/;
   function sentenceKind(sent, isSpell) {
-    const t = sent.trim();
+    // Drop an ability word ("landfall — whenever …", "magecraft — whenever …"); saga chapters ("i —") are kept.
+    const t = sent.trim().replace(/^(?![ivx]+(?:, [ivx]+)* —)[a-z0-9' -]{3,40} — (?=when|whenever|at |each time|\{)/, "");
     if (/^(whenever|at the beginning of|at end of|each time)/.test(t)) return "repeat";
-    if (/^\{[^}]*\}(?:, \{[^}]*\})*(?:,[^:]*)?:/.test(t) || /^[^.]*?\{t\}[^:.]*:/.test(t)) return "repeat";
+    // Activated abilities: any cost with a mana or tap symbol before the colon ("{3}{W}:", "{T}, Sacrifice …:", "Waterbend {5}:").
+    if (/^[^:.]{0,80}?\{[^}]*\}[^:.]*:/.test(t)) return "repeat";
     if (/^when\b[^,]*\b(dies|is put into a graveyard|leaves the battlefield)/.test(t)) return "death";
     if (/^when\b/.test(t)) return "once";
+    if (/^[ivx]+(?:, [ivx]+)* —/.test(t)) return "once"; // saga chapter
     if (/^(this|~|equipped|enchanted)\b[^.]*\b(gets?|has|have|can't|can)\b/.test(t)) return "static";
     return isSpell ? "once" : "static";
   }
   // Effects in one ability (one line of text) share its trigger: "When this enters, look at the top four
   // cards. Put one into your hand." is one enters effect.
-  function scanAbility(t, out) {
-    const push = (kind, n, note) => out.push({ kind, n, note: note || "", sent: t });
+  // Each part can carry `assume`: a plain-language note on any guess behind its count.
+  function scanAbility(t, out, self) {
+    const push = (kind, n, note, assume) => out.push({ kind, n, note: note || "", assume: assume || "", sent: t });
+    // "When this enters, if you control an artifact, draw a card": the effect depends on a condition.
+    const condBefore = (idx) => { const start = Math.max(t.lastIndexOf(". ", idx), 0); return /\bif\b|\bunless\b/.test(t.slice(start, idx)); };
+    const COND = "only if its condition is met (counted as met)";
+    const X2 = "X counted as 2";
+    const CLUE = "a Clue counted as a card (you pay {2} later to draw it)";
+    const isSelf = (phrase) => /\b(this card|this creature|this permanent|it)\b/.test(phrase) || (self && self.some((nm) => nm && phrase.includes(nm)));
     // tokens
     for (const m of t.matchAll(/create (a|an|one|two|three|four|five|six|x|\d+)\b([^.]*?)tokens?\b/g)) {
       const n = VNUM(m[1]) || 1, what = m[2];
       const kind = /\bcreature\b|\bcopy\b/.test(what) ? "token" : /\bclue\b/.test(what) ? "clue" : RESOURCE_TOKENS.test(what) ? "resource" : "otherToken";
-      push(kind, n, /for each|equal to/.test(t) ? "variable" : "");
+      const variable = /for each|equal to/.test(t);
+      push(kind, n, variable ? "variable" : "", variable ? `amount varies (counted as ${n})` : m[1] === "x" ? X2 : condBefore(m.index) ? COND : kind === "clue" ? CLUE : "");
     }
-    if (/\binvestigate\b/.test(t)) push("clue", /investigate twice/.test(t) ? 2 : /three times/.test(t) ? 3 : 1);
-    if (/\bamass\b/.test(t)) push("token", 1, "amass (an Army token if you have none)");
+    if (/\binvestigate\b/.test(t)) push("clue", /investigate twice/.test(t) ? 2 : /three times/.test(t) ? 3 : 1, "", condBefore(t.search(/\binvestigate\b/)) ? COND : CLUE);
+    if (/\bamass\b/.test(t)) push("token", 1, "amass", "makes a new Army token only if you don't already have one");
     // card draw (yours), and draws handed to the opponent
     const opp = /(?:its controller|that player|its owner|that creature's controller|each opponent|target opponent) draws? (a|an|one|two) cards?/.exec(t);
     if (opp && !/\bif\b|\bunless\b/.test(t)) push("oppDraw", -(VNUM(opp[1]) || 1));
@@ -903,21 +914,56 @@
       const after = t.slice(m.index, m.index + 80), disc = after.match(/then discard (a|one|two|three|\d+) cards?/);
       if (disc) n -= VNUM(disc[1]) || 1;
       if (/discard (a|one) cards?, then draw/.test(t.slice(Math.max(0, m.index - 40), m.index + 10))) n -= 1;
-      if (n) push("draw", n, disc ? "draw then discard" : "");
+      if (n) push("draw", n, disc ? "draw then discard" : "", m[2] === "x" ? X2 : condBefore(m.index) ? COND : "");
     }
-    if (/\bdraw cards? equal to\b|draw a card for each\b/.test(t)) push("draw", 2, "variable");
+    if (/\bdraw cards? equal to\b|draw a card for each\b/.test(t)) push("draw", 2, "variable", "number of cards varies (counted as 2)");
     // card selection that ends with cards in hand
-    const dig = /(?:look at|reveal) the top (?:\w+) cards? of your library/.test(t) && t.match(/put (one|two|three|up to one|up to two|a|an|it|that card|those cards|any number)\b[^.]*?into your hand/);
-    if (dig) push("draw", /two/.test(dig[1]) ? 2 : /three/.test(dig[1]) ? 3 : 1, "card selection into hand");
-    else if (/exile the top (?:card|\w+ cards) of your library[^]*?you may (?:play|cast)/.test(t)) push("draw", /top two cards/.test(t) ? 2 : 1, "exile and play");
+    // "Look at the top N cards … put one (of a given type) into your hand / onto the battlefield"
+    const digM = t.match(/(?:look at|reveal) the top (?:(\w+(?: plus one)?) )?cards? of your library/);
+    const digRest = digM ? t.slice(digM.index) : "";
+    const digTo = digM && (digRest.match(/(?:into|to) your hand/) || digRest.match(/from among them onto the battlefield|put (?:it|that card) onto the battlefield/));
+    let dug = false;
+    const piles = digM && /piles?\b/.test(digRest) && /(?:put|into) (?:that|one) pile into your hand|put (?:that|one) pile into your hand|pile into your hand/.test(digRest);
+    if (piles) {
+      const topN = digM[1] == null ? 1 : /^x/.test(digM[1]) ? 0 : num(digM[1]) || 0;
+      const n = topN >= 2 ? Math.floor(topN / 2) : 2;
+      push("draw", n, "piles", topN >= 2 ? `opponent splits the cards into piles (counted as ${n}, half of ${topN})` : "opponent splits X+1 cards into piles (counted as 2)");
+    }
+    if (!piles && digTo && !/into (?:an opponent's|its owner's) hand|opponent (?:chooses|separates)/.test(digRest)) {
+      const upto = digRest.slice(0, digTo.index + digTo[0].length);
+      const topN = digM[1] == null ? 1 : /^x/.test(digM[1]) ? "x" : num(digM[1]) || 1;
+      const howMany = upto.match(/put (two|three|up to two|up to three)\b/);
+      let n = howMany ? (/three/.test(howMany[1]) ? 3 : 2) : 1;
+      if (typeof topN === "number") n = Math.min(n, topN);
+      const always = topN === 1 && /otherwise, put (?:it|that card) into your hand|if you don't put (?:it|the card|that card) onto the battlefield, put (?:it|that card) into your hand/.test(digRest);
+      const typed = !always && /(?:reveal|put|choose) (?:a|an|up to one|up to two|any number of) [a-z, -]*?\b(?:creature|land|artifact|enchantment|instant|sorcery|permanent|legendary|noncreature|nonland|planeswalker|equipment|aura|[a-z]+ or [a-z]+) cards?\b|\bif (?:it's|it is|that card is|you reveal)/.test(upto);
+      const assume = topN === "x" ? "X counted as 2; assumes a card is found" :
+        /any number of/.test(upto) ? "any number of matching cards (counted as 1)" :
+        typed ? (topN === 1 ? "only if the top card is the right type (counted as found)" : "assumes one of the cards is the right type") :
+        condBefore(digM.index) ? COND : "";
+      push("draw", n, /battlefield/.test(digTo[0]) ? "top of library onto the battlefield" : "card selection into hand", assume);
+      dug = true;
+    }
+    if (!dug && /exile the top (?:card|\w+ cards) of your library[^]*?you may (?:play|cast)/.test(t)) push("draw", /top two cards/.test(t) ? 2 : 1, "exile and play", "assumes you can play the card in time");
     if (/search your library for [^.]*?card[^.]*?(?:put (?:it|that card|them) into your hand|put (?:it|that card|them) onto the battlefield)/.test(t))
-      push(/basic land|land card/.test(t) ? "land" : "draw", /two basic|up to two/.test(t) ? 2 : 1, "search your library");
+      push(/basic land|land card/.test(t) ? "land" : "draw", /two basic|up to two/.test(t) ? 2 : 1, "search your library",
+        /card named|with the same name|cards? with that name/.test(t) ? "assumes another copy is in your library" : /\bx\b/.test(t) ? X2 : condBefore(t.search(/search your library/)) ? COND : "");
     // returning cards from the graveyard
-    if (/return (?:up to (?:one|two) )?(?:another |other )*(?:target )?[^.]*?cards? from your graveyard to (?:your hand|the battlefield)/.test(t))
-      push("recursion", /up to two|two target/.test(t) ? 2 : 1);
+    const rec = t.match(/(?:return|put) ([^.]*?)\bfrom your graveyard(?: or [^.]*?)? (?:to|into|onto) (your hand|the battlefield)/);
+    if (rec && /\bcards?\b|\bpermanent\b/.test(rec[1]) && !isSelf(rec[1].replace(/another|other/g, ""))) {
+      const what = rec[1];
+      const many = /\ball\b|\bany number of\b/.test(what) || (/\beach\b/.test(what) && !/\b(?:one|two|three|x)\b/.test(what));
+      const n = /\b(?:up to )?two\b/.test(what) ? 2 : /\b(?:up to )?three\b/.test(what) ? 3 : /\bx\b/.test(what) || many ? 2 : 1;
+      const assume = /\bx\b/.test(what) ? X2 : many ? "returns every matching card (counted as 2)" : /at random/.test(what) ? "card returned at random" :
+        condBefore(rec.index) ? COND : "assumes a matching card is in your graveyard";
+      push("recursion", n, rec[2] === "the battlefield" ? "graveyard to battlefield" : "graveyard to hand", assume);
+    } else if (rec && isSelf(rec[1])) {
+      // A card returning itself: only counts when it isn't temporary (unearth-style).
+      if (!/exile it at the beginning|sacrifice it at/.test(t)) push("selfReturn", 1, "returns itself", "needs it to be in the graveyard first");
+    }
     // opponent loses cards
     const od = t.match(/(?:target (?:player|opponent)|each opponent|that player|controller) discards (a|one|two|three|x|\d+) cards?/);
-    if (od) push("oppDiscard", VNUM(od[1]) || 1);
+    if (od) push("oppDiscard", VNUM(od[1]) || 1, "", od[1] === "x" ? X2 : condBefore(od.index) ? COND : "");
     else if (/reveals (?:their|his or her) hand[^]*discards (?:that|the chosen) card/.test(t)) push("oppDiscard", 1);
     if (/\bcounter target (?:[a-z ]*)spell\b/.test(t)) push("counter", 1);
     if (/gain control of target (?:creature|artifact|permanent|nonland permanent)/.test(t) && !/until end of turn/.test(t)) push("steal", 2, "takes it for good");
@@ -935,6 +981,8 @@
     const isSpell = /\b(Instant|Sorcery)\b/.test(type);
     const isPerm = !isSpell && !/^Land\b/.test(type);
     const lines = lc(stripReminder(face.oracle_text)).split("\n").map((x) => x.trim()).filter(Boolean);
+    const full = lc(face.name || ""), selfNames = [full, full.split(",")[0]].filter((x) => x.length > 3);
+    const loyalty = /\bPlaneswalker\b/.test(type);
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
       const when = sentenceKind(line, isSpell);
@@ -942,18 +990,21 @@
       if (header && i + 1 < lines.length && lines[i + 1].startsWith("•")) {
         const modes = [];
         while (i + 1 < lines.length && lines[i + 1].startsWith("•")) modes.push(lines[++i].replace(/^•\s*/, ""));
-        const pre = []; scanAbility(line.replace(/choose .*$/, ""), pre);
-        const scored = modes.map((m) => { const o = []; scanAbility(m, o);
+        const pre = []; scanAbility(line.replace(/choose .*$/, ""), pre, selfNames);
+        const scored = modes.map((m) => { const o = []; scanAbility(m, o, selfNames);
           if (/deals? \d+ damage to (?:target|any target|up to one target)|destroy (?:up to one )?target (?:creature|nonland permanent)|exile (?:up to one )?target (?:creature|nonland permanent)|target creature gets -\d+\/-\d+|sacrifices? a (?:creature|nonland permanent)/.test(m) && !o.some((x) => x.kind === "killText"))
-            o.push({ kind: "modeKill", n: 1, note: "" });
+            o.push({ kind: "modeKill", n: 1, note: "", assume: "" });
           return { o, v: o.reduce((t, x) => t + (["resource", "otherToken"].includes(x.kind) ? 0 : x.n), 0) }; }).sort((a, b) => b.v - a.v);
         const take = header[1] === "two" ? 2 : /more|both|any/.test(header[1]) ? scored.length : 1;
-        for (const x of pre.concat(scored.slice(0, take).flatMap((y) => y.o))) parts.push({ kind: x.kind === "killText" ? "modeKill" : x.kind, n: x.n, when, text: line + " …", note: x.note });
+        for (const x of pre.concat(scored.slice(0, take).flatMap((y) => y.o))) parts.push({ kind: x.kind === "killText" ? "modeKill" : x.kind, n: x.n, when, text: line + " …", note: x.note, assume: x.assume || "" });
         parts.push({ kind: "modalText", n: 0, when: "static", text: modes.join("\n") });
         continue;
       }
-      const o = []; scanAbility(line, o);
-      for (const x of o) parts.push({ kind: x.kind, n: x.n, when, text: line, note: x.note });
+      const o = []; scanAbility(line, o, selfNames);
+      const loyal = loyalty && /^[+−-]?\d+:|^[+−-]x:/.test(line);
+      const levelUp = /^when this class becomes level/.test(line) ? "needs the Class leveled up first (assumed)" : "";
+      if (levelUp) for (const x of o) x.assume = x.assume ? levelUp + "; " + x.assume : levelUp;
+      for (const x of o) parts.push({ kind: x.kind, n: x.n, when: x.kind === "selfReturn" ? "repeat" : loyal ? "once" : when, text: line, note: x.note, assume: x.assume || (loyal ? "planeswalker ability (counted as used once)" : "") });
     }
     return { parts, isPerm, isSpell };
   }
@@ -976,7 +1027,8 @@
       for (const r of parseRemovalFromCard(Object.assign({}, card, { faces: fs }))) {
         if (r.kind === "bounce") continue;
         const sent = lc(stripReminder(r.text || ""));
-        parts.push({ kind: "kill", n: r.sweeper ? 2 : 1, when: r.source === "activated" ? "repeat" : r.source === "trigger" ? sentenceKind(lc(stripReminder(r.text || "")), false) : "once", text: lc(stripReminder(r.text || "")).split("\n")[0], face: r.face, note: [r.sweeper ? "sweeper (counted as 2)" : "", r.temporary ? "temporary" : ""].filter(Boolean).join(", ") });
+        parts.push({ kind: "kill", n: r.sweeper ? 2 : 1, when: r.source === "activated" ? "repeat" : r.source === "trigger" ? sentenceKind(lc(stripReminder(r.text || "")), false) : "once", text: lc(stripReminder(r.text || "")).split("\n")[0], face: r.face, note: [r.sweeper ? "sweeper" : "", r.temporary ? "temporary" : ""].filter(Boolean).join(", "),
+          assume: r.sweeper ? "hits several of their creatures (counted as 2)" : fs.some((f) => f.name === r.face && /\bPlaneswalker\b/.test(f.type_line)) ? "planeswalker ability (counted as used once)" : "" });
       }
       // Removal inside a modal choice was already weighed against the other modes.
       const modalText = parts.filter((q) => q.kind === "modalText").map((q) => q.text).join("\n");
@@ -993,7 +1045,7 @@
       }
       for (let i = parts.length - 1; i >= 0; i--) if (parts[i].kind === "dup") parts.splice(i, 1);
       for (const f of fs) if (/\b(Instant|Sorcery)\b/.test(f.type_line) && /\bflashback\b|\bjump-start\b|\bharmonize\b/i.test(f.oracle_text || ""))
-        for (const p of parts.filter((q) => q.face === f.name && q.when === "once")) parts.push(Object.assign({}, p, { note: ((p.note ? p.note + ", " : "") + "second cast (flashback)") }));
+        for (const p of parts.filter((q) => q.face === f.name && q.when === "once")) parts.push(Object.assign({}, p, { note: ((p.note ? p.note + ", " : "") + "second cast (flashback)"), assume: "assumes you cast it a second time from the graveyard" + (p.assume ? "; " + p.assume : "") }));
       const permCount = fs.filter((f) => !/\b(Instant|Sorcery)\b/.test(f.type_line)).length;
       // Adventure and prepare spells are cast without using up the card, so only a lone instant/sorcery costs one.
       // Auras, and noncreature permanents that exile something only until they leave, are used up on

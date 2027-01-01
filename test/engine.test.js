@@ -285,3 +285,32 @@ test("game parser treats 0.0 as zero (some 17lands files write floats)", async (
   assert.deepStrictEqual([a.gp, a.gpW, a.gih, a.gihW, a.oh, a.gd], [2, 1, 2, 1, 1, 1]);
   assert.deepStrictEqual([b.gp, b.gih], [1, 0]);
 });
+
+test("card value: digging, graveyard returns, and assumptions", () => {
+  const card = (type, text, extra = {}) => ({ name: extra.name || "Test Card", layout: "normal", rarity: "common", cmc: 3, colors: [], faces: [{ name: extra.name || "Test Card", mana_cost: "{2}{U}", type_line: type, oracle_text: text, power: extra.p, toughness: extra.t }] });
+  const v = (c) => E.cardValue(c);
+  // plain dig: exact, no assumption
+  let r = v(card("Sorcery", "Look at the top three cards of your library. Put one of them into your hand and the rest into your graveyard."));
+  assert.equal(r.cardAdv, 0); assert.equal(r.parts.find((p) => p.kind === "draw").assume, "");
+  // typed dig: counted, marked
+  r = v(card("Creature — Human", "When this creature enters, look at the top four cards of your library. You may reveal a creature card from among them and put it into your hand.", { p: "2", t: "2" }));
+  assert.equal(r.cardAdv, 1); assert.match(r.parts.find((p) => p.kind === "draw").assume, /right type/);
+  // multi-symbol activated ability is repeatable
+  r = v(card("Creature — Human", "{3}{W}: Look at the top four cards of your library. Put one of them into your hand.", { p: "2", t: "2" }));
+  assert.equal(r.cardAdv, 0); assert.equal(r.repeatable, 1);
+  // graveyard to battlefield, with words between "card" and "from your graveyard"
+  r = v(card("Sorcery", "Return target artifact or creature card with mana value 3 or less from your graveyard to the battlefield."));
+  assert.equal(r.cardAdv, 0); assert.equal(r.parts.find((p) => p.kind === "recursion").n, 1);
+  // up to two … each with …: two, not "every"
+  r = v(card("Sorcery", "Return up to two target creature cards each with mana value 2 or less from your graveyard to the battlefield."));
+  assert.equal(r.cardAdv, 1);
+  // ability word with a number, conditional: counted and marked
+  r = v(card("Creature — Raccoon", "Descend 4 — When this creature enters, if there are four or more permanent cards in your graveyard, return target permanent card from your graveyard to your hand.", { p: "2", t: "2" }));
+  assert.equal(r.cardAdv, 1); assert.match(r.parts.find((p) => p.kind === "recursion").assume, /condition/);
+  // same-name search is an assumption
+  r = v(card("Creature — Rat", "When this creature enters, you may search your library for a card named Test Card, reveal it, put it into your hand, then shuffle.", { p: "1", t: "1" }));
+  assert.match(r.parts.find((p) => p.kind === "draw").assume, /another copy/);
+  // returning itself is listed, not added
+  r = v(card("Creature — Rat", "{2}{B}: Return this card from your graveyard to your hand. Activate only as a sorcery.", { p: "1", t: "1" }));
+  assert.equal(r.cardAdv, 0); assert.ok(r.parts.some((p) => p.kind === "selfReturn" && p.when === "repeat"));
+});
